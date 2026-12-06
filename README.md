@@ -1,6 +1,6 @@
-# AnkiVocab - Cloud-Synced Vocabulary Flashcard App
+# AnkiVocab - Cloud-Synced & Offline-First Vocabulary Flashcard App
 
-An Anki-inspired vocabulary learning web application hosted on **GitHub Pages** and backed by **Supabase** for automatic phone ↔ computer synchronization.
+An Anki-inspired vocabulary learning PWA hosted on **GitHub Pages** and backed by **Supabase** for automatic phone ↔ computer synchronization and offline studying.
 
 ---
 
@@ -30,7 +30,7 @@ An Anki-inspired vocabulary learning web application hosted on **GitHub Pages** 
    ```bash
    git init
    git add .
-   git commit -m "Initial commit: GitHub Pages + Supabase sync"
+   git commit -m "Initial commit: GitHub Pages + Supabase sync + PWA"
    git branch -M main
    git remote add origin https://github.com/<your-username>/<your-repo>.git
    git push -u origin main
@@ -39,17 +39,24 @@ An Anki-inspired vocabulary learning web application hosted on **GitHub Pages** 
    - **Source**: `Deploy from a branch`
    - **Branch**: `main` / `/ (root)` → click **Save**.
 4. In Supabase **Authentication → URL Configuration**, add your GitHub Pages URL (`https://<your-username>.github.io/<your-repo>/`) to **Site URL** and **Redirect URLs**.
-5. Open your GitHub Pages URL on both your computer and phone, sign in with the same account, and your vocabulary deck & mastery progress will sync automatically.
+5. Open your GitHub Pages URL on both your computer and phone, sign in with the same account, and install it to your mobile home screen as a PWA.
 
 ---
 
 ## 🌟 Key Features
 
-- **Cross-Device Cloud Sync**: Automatic real-time sync between phone and computer via Supabase Auth + PostgreSQL + Realtime.
-- **3D Flip Flashcard**: English vocabulary with Web Speech API pronunciation (🔊) on the front; Chinese translation and review counter on the back.
-- **3-Level Memory Evaluation**:
-  - 🔴 **Level 1: Unfamiliar (不熟悉)** `<Key: 1>`
-  - 🟡 **Level 2: Familiar (已熟悉)** `<Key: 2>`
-  - 🟢 **Level 3: Mastered (已掌握)** `<Key: 3>`
-- **Client-Side CSV Import**: Drag & drop `.csv` files (`english_vocabs,chinese_translation`) with UTF-8 / GBK support and automatic deduplication.
-- **Word List Manager**: Instant search and delete controls.
+- **Tinder-Style Swipe Rating (Anytime on Front or Back)**:
+  - **Swipe Left (←)**: 🔴 Level 1 — Unfamiliar (不熟悉)
+  - **Swipe Up (↑)**: 🟡 Level 2 — Familiar (已熟悉)
+  - **Swipe Right (→)**: 🟢 Level 3 — Mastered (已掌握)
+  - **Tap Card / Space**: 3D flip between English and Chinese.
+- **Smart Priority Ordering & Shuffle**:
+  - **🧠 Smart**: Prioritizes Unfamiliar → Familiar → Mastered, oldest/never-reviewed first, and fewest reviews first.
+  - **🔀 Shuffle**: Randomizes the current deck on demand.
+- **Add & Edit Words**:
+  - Click **➕ Add Word** to add individual vocabulary cards anytime, or click **✏️** inside **Word List** to edit existing entries.
+- **Offline-First & PWA Support**:
+  - Installable to iOS/Android home screens (`manifest.json` + `sw.js`).
+  - Caches your deck in `localStorage` and queues ratings, additions, edits, deletions, and CSV imports while offline, syncing automatically to Supabase once back online.
+- **Client-Side CSV Import**:
+  - Drag & drop `.csv` files (`english_vocabs,chinese_translation`) with UTF-8 / GBK support and automatic deduplication.

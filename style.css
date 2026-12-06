@@ -250,6 +250,12 @@ body {
   border-color: rgba(239, 68, 68, 0.3);
 }
 
+.sync-badge.offline {
+  background: rgba(148, 163, 184, 0.15);
+  color: #cbd5e1;
+  border-color: rgba(148, 163, 184, 0.35);
+}
+
 .header-actions {
   display: flex;
   align-items: center;
@@ -439,13 +445,32 @@ body {
 .filter-controls {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.btn-sort {
+  background: var(--bg-secondary);
+  color: var(--text-muted);
+  border-color: var(--card-border);
+}
+
+.btn-sort:hover {
+  color: var(--text-main);
+  background: var(--bg-tertiary);
+}
+
+.btn-sort.active {
+  background: rgba(99, 102, 241, 0.18);
+  color: #a5b4fc;
+  border-color: rgba(99, 102, 241, 0.5);
 }
 
 .deck-counter {
   font-size: 0.85rem;
   color: var(--text-muted);
   font-weight: 600;
+  margin-left: 4px;
 }
 
 /* Flashcard Arena */
@@ -465,6 +490,71 @@ body {
   align-items: center;
 }
 
+/* Swipe Wrapper & Overlay */
+.card-swipe-wrap {
+  position: relative;
+  width: 100%;
+  max-width: 680px;
+  touch-action: none;
+  will-change: transform;
+}
+
+.card-swipe-wrap.animating {
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.24s ease;
+}
+
+.swipe-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 20;
+  border-radius: var(--radius-lg);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  border: 3px solid transparent;
+  transition: opacity 0.08s ease;
+}
+
+.swipe-stamp {
+  font-size: 1.25rem;
+  font-weight: 800;
+  padding: 10px 20px;
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.9);
+  backdrop-filter: blur(6px);
+  border: 2px solid transparent;
+  letter-spacing: 0.02em;
+}
+
+.swipe-overlay.swipe-left {
+  background: rgba(239, 68, 68, 0.18);
+  border-color: var(--lvl1-color);
+}
+.swipe-overlay.swipe-left .swipe-stamp {
+  color: #fca5a5;
+  border-color: var(--lvl1-color);
+}
+
+.swipe-overlay.swipe-up {
+  background: rgba(245, 158, 11, 0.18);
+  border-color: var(--lvl2-color);
+}
+.swipe-overlay.swipe-up .swipe-stamp {
+  color: #fde68a;
+  border-color: var(--lvl2-color);
+}
+
+.swipe-overlay.swipe-right {
+  background: rgba(16, 185, 129, 0.18);
+  border-color: var(--lvl3-color);
+}
+.swipe-overlay.swipe-right .swipe-stamp {
+  color: #a7f3d0;
+  border-color: var(--lvl3-color);
+}
+
 /* 3D Flip Container */
 .flip-container {
   width: 100%;
@@ -480,6 +570,10 @@ body {
   height: 100%;
   transform-style: preserve-3d;
   transition: transform 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+}
+
+.flipper.no-transition {
+  transition: none !important;
 }
 
 .flip-container.flipped .flipper {
@@ -898,7 +992,12 @@ body {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 12px;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.form-select {
+  cursor: pointer;
 }
 
 .input-search {
@@ -951,6 +1050,24 @@ body {
   background: rgba(255, 255, 255, 0.03);
 }
 
+.table-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.btn-edit {
+  background: transparent;
+  border: none;
+  color: #a5b4fc;
+  cursor: pointer;
+  padding: 4px 8px;
+  border-radius: 4px;
+}
+.btn-edit:hover {
+  background: rgba(99, 102, 241, 0.18);
+}
+
 .btn-del {
   background: transparent;
   border: none;
@@ -988,6 +1105,17 @@ kbd {
 
 /* Responsive adjustments */
 @media (max-width: 640px) {
+  .app-container {
+    padding: 16px 14px;
+    gap: 14px;
+  }
+  .header-actions {
+    width: 100%;
+  }
+  .header-actions .btn {
+    padding: 8px 12px;
+    font-size: 0.82rem;
+  }
   .rating-buttons {
     grid-template-columns: 1fr;
   }

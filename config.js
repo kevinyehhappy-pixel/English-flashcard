@@ -5,6 +5,6 @@
 // Note: The anon key is safe to expose in frontend code because database access is protected by RLS.
 
 window.ANKI_CONFIG = {
-  SUPABASE_URL: "https://YOUR_PROJECT_ID.supabase.co",
-  SUPABASE_ANON_KEY: "YOUR_SUPABASE_ANON_KEY"
+  SUPABASE_URL: "https://gmrcpewtqzflkztpqcwo.supabase.co",
+  SUPABASE_ANON_KEY: "sb_publishable_UR9GHtjkYlhmsjL0IIYpyA_Aw5I_tcP"
 };
