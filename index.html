@@ -11,7 +11,7 @@
   <meta name="apple-mobile-web-app-title" content="AnkiVocab">
   <link rel="icon" type="image/svg+xml" href="./icons/icon.svg">
   <link rel="apple-touch-icon" href="./icons/icon-192.png">
-  <link rel="stylesheet" href="style.css?v=3">
+  <link rel="stylesheet" href="style.css?v=4">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Noto+Sans+SC:wght@400;500;700&display=swap" rel="stylesheet">
@@ -88,6 +88,19 @@
       </div>
     </header>
 
+    <!-- Exam Scope Bar -->
+    <section class="exam-scope-bar" id="examScopeBar">
+      <div class="exam-scope-info">
+        <span class="exam-scope-icon">🎯</span>
+        <span class="exam-scope-prefix">考試範圍：</span>
+        <strong class="exam-scope-label" id="examScopeLabel">全部單字</strong>
+      </div>
+      <div class="exam-scope-actions">
+        <button id="btnResetExamScope" class="btn btn-sm btn-ghost hidden" type="button">重設為全部</button>
+        <button id="btnOpenFolderPicker" class="btn btn-sm btn-outline" type="button">📂 選擇考試資料夾</button>
+      </div>
+    </section>
+
     <!-- Stats Bar -->
     <section class="stats-card">
       <div class="stats-row">
@@ -147,9 +160,10 @@
       <!-- Empty State -->
       <div id="emptyState" class="empty-state hidden">
         <div class="empty-icon">📭</div>
-        <h2>No Cards Found in this Filter</h2>
-        <p>Upload a .csv file or switch tabs to review your words.</p>
+        <h2 id="emptyTitle">No Cards Found in this Filter</h2>
+        <p id="emptyDesc">Upload a .csv file or switch tabs to review your words.</p>
         <div class="empty-actions">
+          <button id="btnEmptyResetScope" class="btn btn-primary hidden" type="button">重設考試範圍為全部</button>
           <button class="btn btn-primary" onclick="document.getElementById('btnOpenAddWord').click()">+ Add Word</button>
           <button class="btn btn-secondary" onclick="document.getElementById('btnOpenUpload').click()">Upload CSV File</button>
           <button class="btn btn-outline" onclick="document.getElementById('btnLoadSample').click()">Load Sample Deck</button>
@@ -244,33 +258,81 @@
 
     <!-- Word List View Modal / Section -->
     <div id="wordListModal" class="modal-backdrop hidden">
-      <div class="modal-box modal-wide">
+      <div class="modal-box modal-wide modal-xl">
         <div class="modal-header">
-          <h2>Vocabulary Deck List</h2>
+          <h2>Vocabulary Deck &amp; Folder Manager</h2>
           <button class="close-btn" id="btnCloseList">&times;</button>
         </div>
-        <div class="modal-body">
-          <div class="table-search-bar">
-            <input type="text" id="searchInput" placeholder="Search English or Chinese..." class="input-search">
-            <span id="tableTotalCount" class="badge">0 cards</span>
-            <button id="btnAddFromList" class="btn btn-primary btn-sm" type="button">+ Add Word</button>
-          </div>
-          <div class="table-container">
-            <table class="vocab-table">
-              <thead>
-                <tr>
-                  <th>#</th>
-                  <th>English Vocabulary</th>
-                  <th>Chinese Translation</th>
-                  <th>Memory Level</th>
-                  <th>Reviews</th>
-                  <th>Action</th>
-                </tr>
-              </thead>
-              <tbody id="vocabTableBody">
-                <!-- Dynamically filled -->
-              </tbody>
-            </table>
+        <div class="modal-body wordlist-layout">
+          <!-- Left Sidebar: Multi-level Folder Tree + Exam Checkboxes -->
+          <aside class="folder-sidebar">
+            <div class="folder-sidebar-header">
+              <h3>資料夾與考試範圍</h3>
+              <button id="btnNewRootFolder" class="btn btn-primary btn-xs" type="button">+ 新增資料夾</button>
+            </div>
+            <div class="folder-exam-controls">
+              <span id="folderExamSummary" class="folder-exam-summary">勾選即納入考試</span>
+              <div class="folder-exam-btns">
+                <button id="btnExamSelectAll" class="btn btn-ghost btn-xs" type="button">全選</button>
+                <button id="btnExamClearAll" class="btn btn-ghost btn-xs" type="button">清除</button>
+              </div>
+            </div>
+            <div class="folder-system-rows">
+              <div class="folder-row active" id="folderRowAll">
+                <span class="folder-row-spacer"></span>
+                <button type="button" class="folder-select-btn" id="btnBrowseAll">
+                  <span class="folder-name">📚 全部單字</span>
+                  <span class="folder-count" id="folderCountAll">0</span>
+                </button>
+              </div>
+              <div class="folder-row" id="folderRowUncategorized">
+                <input type="checkbox" id="cbExamUncategorized" class="folder-exam-cb" title="納入考試範圍" checked>
+                <button type="button" class="folder-select-btn" id="btnBrowseUncategorized">
+                  <span class="folder-name">📂 未分類</span>
+                  <span class="folder-count" id="folderCountUncategorized">0</span>
+                </button>
+              </div>
+            </div>
+            <div id="folderTreeList" class="folder-tree-list">
+              <!-- Dynamically rendered recursive folder tree -->
+            </div>
+          </aside>
+
+          <!-- Right Main Pane: Active Folder Words & Batch Bar -->
+          <div class="wordlist-main">
+            <div class="wordlist-active-bar">
+              <strong id="activeFolderTitle">📚 全部單字</strong>
+            </div>
+            <div class="table-search-bar">
+              <input type="text" id="searchInput" placeholder="Search English or Chinese..." class="input-search">
+              <span id="tableTotalCount" class="badge">0 cards</span>
+              <button id="btnAddFromList" class="btn btn-primary btn-sm" type="button">+ Add Word</button>
+            </div>
+            <div id="batchActionBar" class="batch-bar hidden">
+              <span id="batchSelectedCount">已選取 0 個</span>
+              <select id="batchTargetFolder" class="form-input form-select batch-select"></select>
+              <button id="btnBatchAddFolder" class="btn btn-primary btn-xs" type="button">加入資料夾</button>
+              <button id="btnBatchRemoveFolder" class="btn btn-secondary btn-xs" type="button">移出資料夾</button>
+              <button id="btnBatchClearSelect" class="btn btn-ghost btn-xs" type="button">取消</button>
+            </div>
+            <div class="table-container">
+              <table class="vocab-table">
+                <thead>
+                  <tr>
+                    <th class="col-check"><input type="checkbox" id="selectAllWordsCb" title="全選目前列表"></th>
+                    <th>#</th>
+                    <th>English Vocabulary</th>
+                    <th>Chinese Translation</th>
+                    <th>Memory Level</th>
+                    <th>Reviews</th>
+                    <th>Action</th>
+                  </tr>
+                </thead>
+                <tbody id="vocabTableBody">
+                  <!-- Dynamically filled -->
+                </tbody>
+              </table>
+            </div>
           </div>
         </div>
       </div>
@@ -288,15 +350,20 @@
             <input type="file" id="fileInput" accept=".csv" class="file-input-hidden">
             <div class="drop-icon">📁</div>
             <p class="drop-text"><strong>Click to browse</strong> or drag and drop your .csv file here</p>
-            <span class="drop-hint">Format required: <code>english_vocabs, chinese_translation</code></span>
+            <span class="drop-hint">Required: <code>english_vocabs, chinese_translation</code> (Optional: <code>folder</code>)</span>
+          </div>
+
+          <div class="form-group">
+            <label>匯入至資料夾（可多選，留空則依 CSV 欄位或歸入未分類）</label>
+            <div id="uploadTargetFolders" class="folder-checklist"></div>
           </div>
 
           <div class="csv-format-guide">
-            <h4>Expected CSV Structure:</h4>
-            <pre><code>english_vocabs,chinese_translation
-ephemeral,短暂的；转瞬即逝的
-ubiquitous,无处不在的
-meticulous,一丝不苟的</code></pre>
+            <h4>Expected CSV Structure (folder 欄可選填):</h4>
+            <pre><code>english_vocabs,chinese_translation,folder
+ephemeral,短暂的；转瞬即逝的,課本/Unit 1
+ubiquitous,无处不在的,課本/Unit 1;多益單字書
+meticulous,一丝不苟的,</code></pre>
           </div>
 
           <div id="uploadFeedback" class="upload-feedback hidden"></div>
@@ -335,6 +402,13 @@ meticulous,一丝不苟的</code></pre>
                 <option value="3">🟢 Level 3: Mastered (已掌握)</option>
               </select>
             </div>
+            <div class="form-group">
+              <div class="form-label-row">
+                <label>所屬資料夾（可多選）</label>
+                <button type="button" id="btnQuickNewFolderInForm" class="btn btn-ghost btn-xs">+ 新資料夾</button>
+              </div>
+              <div id="wordFormFolders" class="folder-checklist"></div>
+            </div>
             <div id="wordFormFeedback" class="upload-feedback hidden"></div>
           </div>
           <div class="modal-footer">
@@ -353,7 +427,7 @@ meticulous,一丝不苟的</code></pre>
 
   <!-- Supabase JS SDK (v2) -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="config.js?v=3"></script>
-  <script src="app.js?v=3"></script>
+  <script src="config.js?v=4"></script>
+  <script src="app.js?v=4"></script>
 </body>
 </html>

@@ -37,6 +37,9 @@ document.addEventListener("DOMContentLoaded", () => {
   const USERNAME_DOMAIN = "ankivocab.app";
   const LAST_USER_KEY = "ankivocab_last_user";
   const cardsCacheKey = (uid) => `ankivocab_cards_${uid}`;
+  const foldersCacheKey = (uid) => `ankivocab_folders_${uid}`;
+  const cardFoldersCacheKey = (uid) => `ankivocab_card_folders_${uid}`;
+  const examScopeKey = (uid) => `ankivocab_exam_scope_${uid}`;
   const queueKey = (uid) => `ankivocab_queue_${uid}`;
 
   // --- Application State ---
@@ -44,18 +47,29 @@ document.addEventListener("DOMContentLoaded", () => {
     user: null,
     authMode: "signin", // "signin" | "signup"
     allCards: [],
+    folders: [],
+    cardFolders: [],
     cards: [],
     currentIndex: 0,
     currentFilter: "all",
     sortMode: "smart", // "smart" | "shuffle"
+    activeBrowseFolder: "all", // "all" | "uncategorized" | number
+    collapsedFolders: new Set(),
+    selectedWordIds: new Set(),
+    examScope: { mode: "all", folderIds: [], includeUncategorized: true },
     isFlipped: false,
     stats: { total: 0, level1: 0, level2: 0, level3: 0, mastered_percentage: 0 },
     selectedFile: null,
     realtimeChannel: null,
     syncTimer: null,
     syncState: "synced", // "synced" | "syncing" | "error"
-    isFlushingQueue: false
+    isFlushingQueue: false,
+    tempIdSeq: 1
   };
+
+  function nextTempId() {
+    return -(Date.now() * 1000 + (state.tempIdSeq++ % 1000));
+  }
 
   // --- Auth DOM Elements ---
   const authSection = document.getElementById("authSection");
@@ -72,7 +86,12 @@ document.addEventListener("DOMContentLoaded", () => {
   const userNameDisplay = document.getElementById("userNameDisplay");
   const syncStatusBadge = document.getElementById("syncStatusBadge");
 
-  // --- Main App DOM Elements ---
+  // --- Exam Scope & Main App DOM Elements ---
+  const examScopeBar = document.getElementById("examScopeBar");
+  const examScopeLabel = document.getElementById("examScopeLabel");
+  const btnResetExamScope = document.getElementById("btnResetExamScope");
+  const btnOpenFolderPicker = document.getElementById("btnOpenFolderPicker");
+
   const cardSwipeWrap = document.getElementById("cardSwipeWrap");
   const swipeOverlay = document.getElementById("swipeOverlay");
   const swipeStamp = document.getElementById("swipeStamp");
@@ -80,6 +99,9 @@ document.addEventListener("DOMContentLoaded", () => {
   const flipper = document.getElementById("flipper");
   const cardStage = document.getElementById("cardStage");
   const emptyState = document.getElementById("emptyState");
+  const emptyTitle = document.getElementById("emptyTitle");
+  const emptyDesc = document.getElementById("emptyDesc");
+  const btnEmptyResetScope = document.getElementById("btnEmptyResetScope");
 
   const frontEnglish = document.getElementById("frontEnglish");
   const backEnglish = document.getElementById("backEnglish");
@@ -125,18 +147,40 @@ document.addEventListener("DOMContentLoaded", () => {
   const btnCancelUpload = document.getElementById("btnCancelUpload");
   const dropzone = document.getElementById("dropzone");
   const fileInput = document.getElementById("fileInput");
+  const uploadTargetFolders = document.getElementById("uploadTargetFolders");
   const btnSubmitUpload = document.getElementById("btnSubmitUpload");
   const uploadFeedback = document.getElementById("uploadFeedback");
   const btnLoadSample = document.getElementById("btnLoadSample");
 
-  // Word List Modal
+  // Word List & Folder Manager Modal
   const wordListModal = document.getElementById("wordListModal");
   const btnToggleList = document.getElementById("btnToggleList");
   const btnCloseList = document.getElementById("btnCloseList");
+  const btnNewRootFolder = document.getElementById("btnNewRootFolder");
+  const folderExamSummary = document.getElementById("folderExamSummary");
+  const btnExamSelectAll = document.getElementById("btnExamSelectAll");
+  const btnExamClearAll = document.getElementById("btnExamClearAll");
+  const folderRowAll = document.getElementById("folderRowAll");
+  const btnBrowseAll = document.getElementById("btnBrowseAll");
+  const folderCountAll = document.getElementById("folderCountAll");
+  const folderRowUncategorized = document.getElementById("folderRowUncategorized");
+  const cbExamUncategorized = document.getElementById("cbExamUncategorized");
+  const btnBrowseUncategorized = document.getElementById("btnBrowseUncategorized");
+  const folderCountUncategorized = document.getElementById("folderCountUncategorized");
+  const folderTreeList = document.getElementById("folderTreeList");
+  const activeFolderTitle = document.getElementById("activeFolderTitle");
+
   const vocabTableBody = document.getElementById("vocabTableBody");
   const searchInput = document.getElementById("searchInput");
   const tableTotalCount = document.getElementById("tableTotalCount");
   const btnAddFromList = document.getElementById("btnAddFromList");
+  const selectAllWordsCb = document.getElementById("selectAllWordsCb");
+  const batchActionBar = document.getElementById("batchActionBar");
+  const batchSelectedCount = document.getElementById("batchSelectedCount");
+  const batchTargetFolder = document.getElementById("batchTargetFolder");
+  const btnBatchAddFolder = document.getElementById("btnBatchAddFolder");
+  const btnBatchRemoveFolder = document.getElementById("btnBatchRemoveFolder");
+  const btnBatchClearSelect = document.getElementById("btnBatchClearSelect");
 
   // Add / Edit Word Modal
   const wordFormModal = document.getElementById("wordFormModal");
@@ -146,6 +190,8 @@ document.addEventListener("DOMContentLoaded", () => {
   const inputWordEnglish = document.getElementById("inputWordEnglish");
   const inputWordChinese = document.getElementById("inputWordChinese");
   const inputWordLevel = document.getElementById("inputWordLevel");
+  const wordFormFolders = document.getElementById("wordFormFolders");
+  const btnQuickNewFolderInForm = document.getElementById("btnQuickNewFolderInForm");
   const wordFormFeedback = document.getElementById("wordFormFeedback");
   const btnOpenAddWord = document.getElementById("btnOpenAddWord");
   const btnCloseWordForm = document.getElementById("btnCloseWordForm");
@@ -192,6 +238,59 @@ document.addEventListener("DOMContentLoaded", () => {
     } catch (err) {
       console.warn("Could not save cards cache:", err);
     }
+  }
+
+  function loadCachedFolders(uid) {
+    return safeJsonParse(localStorage.getItem(foldersCacheKey(uid)), []);
+  }
+
+  function saveCachedFolders(uid, folders) {
+    if (!uid) return;
+    try {
+      localStorage.setItem(foldersCacheKey(uid), JSON.stringify(folders));
+    } catch (err) {
+      console.warn("Could not save folders cache:", err);
+    }
+  }
+
+  function loadCachedCardFolders(uid) {
+    return safeJsonParse(localStorage.getItem(cardFoldersCacheKey(uid)), []);
+  }
+
+  function saveCachedCardFolders(uid, links) {
+    if (!uid) return;
+    try {
+      localStorage.setItem(cardFoldersCacheKey(uid), JSON.stringify(links));
+    } catch (err) {
+      console.warn("Could not save card_folders cache:", err);
+    }
+  }
+
+  function loadExamScope(uid) {
+    const parsed = safeJsonParse(localStorage.getItem(examScopeKey(uid)), null);
+    if (!parsed || typeof parsed !== "object") {
+      return { mode: "all", folderIds: [], includeUncategorized: true };
+    }
+    return {
+      mode: parsed.mode === "custom" ? "custom" : "all",
+      folderIds: Array.isArray(parsed.folderIds) ? parsed.folderIds.map(Number) : [],
+      includeUncategorized: parsed.includeUncategorized !== false
+    };
+  }
+
+  function saveExamScope() {
+    if (!state.user) return;
+    try {
+      localStorage.setItem(examScopeKey(state.user.id), JSON.stringify(state.examScope));
+    } catch (err) {
+      console.warn("Could not save exam scope:", err);
+    }
+  }
+
+  function pruneExamScope() {
+    const validIds = new Set(state.folders.map((f) => Number(f.id)));
+    state.examScope.folderIds = state.examScope.folderIds.filter((id) => validIds.has(Number(id)));
+    saveExamScope();
   }
 
   function loadQueue(uid) {
@@ -257,6 +356,347 @@ document.addEventListener("DOMContentLoaded", () => {
     queue.push(op);
     saveQueue(state.user.id, queue);
     updateSyncBadge();
+  }
+
+  // --- Folder Tree & Lookup Helpers ---
+  function getFolderById(folderId) {
+    const id = Number(folderId);
+    return state.folders.find((f) => Number(f.id) === id) || null;
+  }
+
+  function getFolderChildren(parentId) {
+    const pid = parentId === null || parentId === undefined ? null : Number(parentId);
+    return state.folders
+      .filter((f) => (f.parent_id === null || f.parent_id === undefined ? null : Number(f.parent_id)) === pid)
+      .sort((a, b) => a.name.localeCompare(b.name, "zh-Hant-TW"));
+  }
+
+  function getDescendantFolderIds(folderId) {
+    const result = [];
+    const visited = new Set([Number(folderId)]);
+    const stack = [Number(folderId)];
+
+    while (stack.length > 0) {
+      const current = stack.pop();
+      const children = getFolderChildren(current);
+      for (const child of children) {
+        const cid = Number(child.id);
+        if (!visited.has(cid)) {
+          visited.add(cid);
+          result.push(cid);
+          stack.push(cid);
+        }
+      }
+    }
+    return result;
+  }
+
+  function getFolderPathSegments(folderId) {
+    const segments = [];
+    const visited = new Set();
+    let curr = getFolderById(folderId);
+    while (curr && !visited.has(Number(curr.id))) {
+      visited.add(Number(curr.id));
+      segments.unshift(curr.name);
+      curr = curr.parent_id ? getFolderById(curr.parent_id) : null;
+    }
+    return segments;
+  }
+
+  function getFolderFullPath(folderId) {
+    return getFolderPathSegments(folderId).join(" / ");
+  }
+
+  function findFolderByPathSegments(segments, folderList = state.folders) {
+    let parentId = null;
+    let found = null;
+    for (const seg of segments) {
+      const lower = seg.trim().toLowerCase();
+      found = folderList.find((f) => {
+        const fPid = f.parent_id === null || f.parent_id === undefined ? null : Number(f.parent_id);
+        return fPid === parentId && f.name.trim().toLowerCase() === lower;
+      });
+      if (!found) return null;
+      parentId = Number(found.id);
+    }
+    return found;
+  }
+
+  function getFlattenedFolderTree() {
+    const out = [];
+    const visited = new Set();
+
+    function dfs(parentId, depth, prefixParts) {
+      const children = getFolderChildren(parentId);
+      for (const folder of children) {
+        const fid = Number(folder.id);
+        if (visited.has(fid)) continue;
+        visited.add(fid);
+        const parts = [...prefixParts, folder.name];
+        out.push({ folder, depth, path: parts.join(" / ") });
+        dfs(fid, depth + 1, parts);
+      }
+    }
+
+    dfs(null, 0, []);
+    return out;
+  }
+
+  function getCardFolderIdSet(cardId) {
+    const cid = Number(cardId);
+    const set = new Set();
+    for (const link of state.cardFolders) {
+      if (Number(link.card_id) === cid) {
+        set.add(Number(link.folder_id));
+      }
+    }
+    return set;
+  }
+
+  function getFolderCardCount(folderId) {
+    const targetIds = new Set([Number(folderId), ...getDescendantFolderIds(folderId)]);
+    const cardIds = new Set();
+    for (const link of state.cardFolders) {
+      if (targetIds.has(Number(link.folder_id))) {
+        cardIds.add(Number(link.card_id));
+      }
+    }
+    const validCardIds = new Set(state.allCards.map((c) => Number(c.id)));
+    let count = 0;
+    for (const id of cardIds) {
+      if (validCardIds.has(id)) count++;
+    }
+    return count;
+  }
+
+  function getUncategorizedCardCount() {
+    const categorizedCardIds = new Set(state.cardFolders.map((l) => Number(l.card_id)));
+    let count = 0;
+    for (const c of state.allCards) {
+      if (!categorizedCardIds.has(Number(c.id))) count++;
+    }
+    return count;
+  }
+
+  // --- Exam Scope Calculation & Controls ---
+  function getExamScopedCards() {
+    if (state.examScope.mode === "all") {
+      return state.allCards;
+    }
+
+    const selectedFolders = new Set(state.examScope.folderIds.map(Number));
+    const includeUncat = Boolean(state.examScope.includeUncategorized);
+
+    return state.allCards.filter((card) => {
+      const fSet = getCardFolderIdSet(card.id);
+      if (fSet.size === 0) {
+        return includeUncat;
+      }
+      for (const fid of fSet) {
+        if (selectedFolders.has(fid)) return true;
+      }
+      return false;
+    });
+  }
+
+  function getFolderTriState(folderId) {
+    if (state.examScope.mode === "all") {
+      return { checked: true, indeterminate: false };
+    }
+    const selectedSet = new Set(state.examScope.folderIds.map(Number));
+    const branchIds = [Number(folderId), ...getDescendantFolderIds(folderId)];
+    let selectedCount = 0;
+    for (const id of branchIds) {
+      if (selectedSet.has(id)) selectedCount++;
+    }
+    if (selectedCount === 0) return { checked: false, indeterminate: false };
+    if (selectedCount === branchIds.length) return { checked: true, indeterminate: false };
+    return { checked: false, indeterminate: true };
+  }
+
+  function materializeCustomScopeFromAll() {
+    if (state.examScope.mode === "all") {
+      state.examScope = {
+        mode: "custom",
+        folderIds: state.folders.map((f) => Number(f.id)),
+        includeUncategorized: true
+      };
+    }
+  }
+
+  function normalizeScopeToAllIfFull() {
+    if (
+      state.examScope.includeUncategorized &&
+      state.folders.every((f) => state.examScope.folderIds.includes(Number(f.id)))
+    ) {
+      state.examScope = { mode: "all", folderIds: [], includeUncategorized: true };
+    }
+  }
+
+  function toggleExamFolder(folderId) {
+    materializeCustomScopeFromAll();
+    const branchIds = [Number(folderId), ...getDescendantFolderIds(folderId)];
+    const selectedSet = new Set(state.examScope.folderIds.map(Number));
+    const allSelected = branchIds.every((id) => selectedSet.has(id));
+
+    if (allSelected) {
+      for (const id of branchIds) selectedSet.delete(id);
+    } else {
+      for (const id of branchIds) selectedSet.add(id);
+    }
+
+    state.examScope.folderIds = Array.from(selectedSet);
+    normalizeScopeToAllIfFull();
+    saveExamScope();
+    renderFolderTree();
+    applyFilter(false);
+  }
+
+  function toggleExamUncategorized() {
+    materializeCustomScopeFromAll();
+    state.examScope.includeUncategorized = !state.examScope.includeUncategorized;
+    normalizeScopeToAllIfFull();
+    saveExamScope();
+    renderFolderTree();
+    applyFilter(false);
+  }
+
+  function selectAllExamScope() {
+    state.examScope = { mode: "all", folderIds: [], includeUncategorized: true };
+    saveExamScope();
+    renderFolderTree();
+    applyFilter(false);
+  }
+
+  function clearAllExamScope() {
+    state.examScope = { mode: "custom", folderIds: [], includeUncategorized: false };
+    saveExamScope();
+    renderFolderTree();
+    applyFilter(false);
+  }
+
+  function renderExamScopeBar() {
+    if (state.examScope.mode === "all") {
+      examScopeLabel.textContent = "全部單字";
+      btnResetExamScope.classList.add("hidden");
+      btnEmptyResetScope.classList.add("hidden");
+      folderExamSummary.textContent = "目前範圍：全部單字";
+      return;
+    }
+
+    btnResetExamScope.classList.remove("hidden");
+    const labels = [];
+    const visited = new Set();
+
+    function collectLabels(parentId) {
+      const children = getFolderChildren(parentId);
+      for (const folder of children) {
+        const fid = Number(folder.id);
+        if (visited.has(fid)) continue;
+        visited.add(fid);
+        const tri = getFolderTriState(fid);
+        if (tri.checked) {
+          labels.push(parentId === null ? folder.name : getFolderFullPath(fid));
+        } else if (tri.indeterminate) {
+          collectLabels(fid);
+        }
+      }
+    }
+
+    collectLabels(null);
+    if (state.examScope.includeUncategorized) {
+      labels.push("未分類");
+    }
+
+    if (labels.length === 0) {
+      examScopeLabel.textContent = "尚未勾選任何資料夾";
+      folderExamSummary.textContent = "已選 0 個範圍";
+    } else if (labels.length <= 3) {
+      examScopeLabel.textContent = labels.join("、");
+      folderExamSummary.textContent = `已選 ${labels.length} 項`;
+    } else {
+      examScopeLabel.textContent = `${labels.slice(0, 3).join("、")} 等 ${labels.length} 項`;
+      folderExamSummary.textContent = `已選 ${labels.length} 項`;
+    }
+  }
+
+  // --- Offline Write Queue Flush ---
+  async function resolveRemoteFolderId(op, uid) {
+    if (op.folderId && Number(op.folderId) > 0) {
+      const exists = state.folders.some((f) => Number(f.id) === Number(op.folderId));
+      if (exists) return Number(op.folderId);
+    }
+    if (Array.isArray(op.folderPathSegments) && op.folderPathSegments.length > 0) {
+      let localMatch = findFolderByPathSegments(op.folderPathSegments);
+      if (localMatch && Number(localMatch.id) > 0) return Number(localMatch.id);
+
+      const { data: remoteFolders, error } = await supabaseClient
+        .from("folders")
+        .select("*")
+        .eq("user_id", uid);
+      if (error) throw error;
+      if (remoteFolders) {
+        const remoteMatch = findFolderByPathSegments(op.folderPathSegments, remoteFolders);
+        if (remoteMatch) return Number(remoteMatch.id);
+      }
+    }
+    return null;
+  }
+
+  async function resolveRemoteCardId(op, uid) {
+    if (op.cardId && Number(op.cardId) > 0) return Number(op.cardId);
+    if (op.english) {
+      const localMatch = state.allCards.find(
+        (c) => Number(c.id) > 0 && c.english.toLowerCase() === op.english.toLowerCase()
+      );
+      if (localMatch) return Number(localMatch.id);
+
+      const { data, error } = await supabaseClient
+        .from("cards")
+        .select("id")
+        .eq("user_id", uid)
+        .eq("english", op.english)
+        .maybeSingle();
+      if (error) throw error;
+      if (data && data.id) return Number(data.id);
+    }
+    return null;
+  }
+
+  async function ensureRemoteFolderPath(segments, uid) {
+    const { data: remoteFolders, error: fetchErr } = await supabaseClient
+      .from("folders")
+      .select("*")
+      .eq("user_id", uid);
+    if (fetchErr) throw fetchErr;
+
+    const workingList = remoteFolders ? [...remoteFolders] : [];
+    let parentId = null;
+    let lastFolder = null;
+
+    for (const seg of segments) {
+      const trimmed = seg.trim();
+      if (!trimmed) continue;
+      const existing = workingList.find((f) => {
+        const fPid = f.parent_id === null || f.parent_id === undefined ? null : Number(f.parent_id);
+        return fPid === parentId && f.name.trim().toLowerCase() === trimmed.toLowerCase();
+      });
+      if (existing) {
+        lastFolder = existing;
+        parentId = Number(existing.id);
+      } else {
+        const { data: created, error: insErr } = await supabaseClient
+          .from("folders")
+          .insert({ user_id: uid, name: trimmed, parent_id: parentId })
+          .select()
+          .single();
+        if (insErr) throw insErr;
+        workingList.push(created);
+        lastFolder = created;
+        parentId = Number(created.id);
+      }
+    }
+    return lastFolder;
   }
 
   async function flushOfflineQueue() {
@@ -342,13 +782,60 @@ document.addEventListener("DOMContentLoaded", () => {
               .eq("english", op.english);
             error = res.error;
           }
+        } else if (op.type === "create_folder") {
+          if (Array.isArray(op.pathSegments) && op.pathSegments.length > 0) {
+            await ensureRemoteFolderPath(op.pathSegments, uid);
+          }
+        } else if (op.type === "rename_folder") {
+          const remoteFid = await resolveRemoteFolderId(
+            { folderId: op.folderId, folderPathSegments: op.oldPathSegments },
+            uid
+          );
+          if (remoteFid) {
+            const res = await supabaseClient
+              .from("folders")
+              .update({ name: op.newName })
+              .eq("id", remoteFid);
+            error = res.error;
+          }
+        } else if (op.type === "delete_folder") {
+          const remoteFid = await resolveRemoteFolderId(
+            { folderId: op.folderId, folderPathSegments: op.pathSegments },
+            uid
+          );
+          if (remoteFid) {
+            const res = await supabaseClient.from("folders").delete().eq("id", remoteFid);
+            error = res.error;
+          }
+        } else if (op.type === "add_card_folder") {
+          const remoteCid = await resolveRemoteCardId(op, uid);
+          const remoteFid = await resolveRemoteFolderId(op, uid);
+          if (remoteCid && remoteFid) {
+            const res = await supabaseClient
+              .from("card_folders")
+              .upsert(
+                { user_id: uid, card_id: remoteCid, folder_id: remoteFid },
+                { onConflict: "card_id,folder_id" }
+              );
+            error = res.error;
+          }
+        } else if (op.type === "remove_card_folder") {
+          const remoteCid = await resolveRemoteCardId(op, uid);
+          const remoteFid = await resolveRemoteFolderId(op, uid);
+          if (remoteCid && remoteFid) {
+            const res = await supabaseClient
+              .from("card_folders")
+              .delete()
+              .eq("card_id", remoteCid)
+              .eq("folder_id", remoteFid);
+            error = res.error;
+          }
         }
 
         if (error) {
           if (isNetworkError(error)) {
             throw error;
           }
-          // Non-network conflict/missing row error: skip so queue doesn't jam permanently
           console.warn("Skipped failed queued op:", op, error);
         }
         processed++;
@@ -357,7 +844,7 @@ document.addEventListener("DOMContentLoaded", () => {
       saveQueue(uid, []);
       state.isFlushingQueue = false;
       updateSyncBadge("synced");
-      await fetchAllCards({ preservePosition: true, skipFlush: true });
+      await fetchAllData({ preservePosition: true, skipFlush: true });
     } catch (err) {
       if (processed > 0) {
         saveQueue(uid, queue.slice(processed));
@@ -447,17 +934,22 @@ document.addEventListener("DOMContentLoaded", () => {
     authSection.classList.add("hidden");
     mainApp.classList.remove("hidden");
 
-    // Load cached cards immediately for instant startup
-    const cached = loadCachedCards(user.id);
-    if (cached.length > 0) {
-      state.allCards = cached;
+    state.allCards = loadCachedCards(user.id);
+    state.folders = loadCachedFolders(user.id);
+    state.cardFolders = loadCachedCardFolders(user.id);
+    state.examScope = loadExamScope(user.id);
+    pruneExamScope();
+
+    if (state.allCards.length > 0 || state.folders.length > 0) {
       applyFilter(false);
+    } else {
+      renderExamScopeBar();
     }
 
     updateSyncBadge();
     if (navigator.onLine) {
       flushOfflineQueue().then(() => {
-        fetchAllCards({ preservePosition: cached.length > 0, skipFlush: true });
+        fetchAllData({ preservePosition: state.allCards.length > 0, skipFlush: true });
       });
     }
     subscribeRealtime();
@@ -475,24 +967,20 @@ document.addEventListener("DOMContentLoaded", () => {
     if (!supabaseClient || !state.user) return;
     unsubscribeRealtime();
 
+    const uid = state.user.id;
+    const onRemoteChange = () => {
+      if (getPendingCount() > 0 || state.isFlushingQueue) return;
+      clearTimeout(state.syncTimer);
+      state.syncTimer = setTimeout(() => {
+        fetchAllData({ preservePosition: true, skipFlush: true });
+      }, 300);
+    };
+
     state.realtimeChannel = supabaseClient
-      .channel(`cards-sync-${state.user.id}`)
-      .on(
-        "postgres_changes",
-        {
-          event: "*",
-          schema: "public",
-          table: "cards",
-          filter: `user_id=eq.${state.user.id}`
-        },
-        () => {
-          if (getPendingCount() > 0 || state.isFlushingQueue) return;
-          clearTimeout(state.syncTimer);
-          state.syncTimer = setTimeout(() => {
-            fetchAllCards({ preservePosition: true, skipFlush: true });
-          }, 300);
-        }
-      )
+      .channel(`anki-sync-${uid}`)
+      .on("postgres_changes", { event: "*", schema: "public", table: "cards", filter: `user_id=eq.${uid}` }, onRemoteChange)
+      .on("postgres_changes", { event: "*", schema: "public", table: "folders", filter: `user_id=eq.${uid}` }, onRemoteChange)
+      .on("postgres_changes", { event: "*", schema: "public", table: "card_folders", filter: `user_id=eq.${uid}` }, onRemoteChange)
       .subscribe();
   }
 
@@ -541,15 +1029,16 @@ document.addEventListener("DOMContentLoaded", () => {
         ? state.cards[state.currentIndex].id
         : null;
 
+    const scopedCards = getExamScopedCards();
+
     let filtered =
       state.currentFilter === "all"
-        ? [...state.allCards]
-        : state.allCards.filter((c) => Number(c.level) === Number(state.currentFilter));
+        ? [...scopedCards]
+        : scopedCards.filter((c) => Number(c.level) === Number(state.currentFilter));
 
     if (state.sortMode === "smart") {
       filtered = smartSortCards(filtered);
     } else if (preservePosition && state.cards.length > 0) {
-      // Preserve shuffled order for existing cards, append new ones
       const orderMap = new Map(state.cards.map((c, idx) => [c.id, idx]));
       filtered.sort((a, b) => {
         const ia = orderMap.has(a.id) ? orderMap.get(a.id) : Number.MAX_SAFE_INTEGER;
@@ -581,16 +1070,18 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     updateSortButtons();
-    state.stats = computeStats(state.allCards);
+    renderExamScopeBar();
+    state.stats = computeStats(scopedCards);
     renderStats();
-    renderCurrentCard({ instantReset: preservePosition });
+    renderCurrentCard({ instantReset: preservePosition, scopedCount: scopedCards.length });
 
     if (!wordListModal.classList.contains("hidden")) {
+      renderFolderTree();
       renderWordList(searchInput.value);
     }
   }
 
-  async function fetchAllCards({ preservePosition = false, skipFlush = false } = {}) {
+  async function fetchAllData({ preservePosition = false, skipFlush = false } = {}) {
     if (!supabaseClient || !state.user) return;
     if (!navigator.onLine) {
       updateSyncBadge();
@@ -604,21 +1095,400 @@ document.addEventListener("DOMContentLoaded", () => {
 
     updateSyncBadge("syncing");
     try {
-      const { data, error } = await supabaseClient
-        .from("cards")
-        .select("*")
-        .order("id", { ascending: true });
+      const [cardsRes, foldersRes, linksRes] = await Promise.all([
+        supabaseClient.from("cards").select("*").order("id", { ascending: true }),
+        supabaseClient.from("folders").select("*").order("id", { ascending: true }),
+        supabaseClient.from("card_folders").select("card_id, folder_id")
+      ]);
 
-      if (error) throw error;
+      if (cardsRes.error) throw cardsRes.error;
 
-      state.allCards = data || [];
+      state.allCards = cardsRes.data || [];
       saveCachedCards(state.user.id, state.allCards);
+
+      if (!foldersRes.error) {
+        state.folders = foldersRes.data || [];
+        saveCachedFolders(state.user.id, state.folders);
+      } else {
+        console.warn("Folders table not ready or unavailable:", foldersRes.error.message);
+      }
+
+      if (!linksRes.error) {
+        state.cardFolders = linksRes.data || [];
+        saveCachedCardFolders(state.user.id, state.cardFolders);
+      } else {
+        console.warn("card_folders table not ready or unavailable:", linksRes.error.message);
+      }
+
+      pruneExamScope();
       applyFilter(preservePosition);
       updateSyncBadge("synced");
     } catch (err) {
-      console.error("Failed to fetch cards:", err);
+      console.error("Failed to fetch data:", err);
       updateSyncBadge(isNetworkError(err) ? "synced" : "error");
     }
+  }
+
+  const fetchAllCards = fetchAllData;
+
+  // --- Folder CRUD & Card-Folder Link Operations ---
+  async function createFolder(name, parentId = null) {
+    if (!state.user) return null;
+    const trimmed = String(name || "").trim();
+    if (!trimmed) return null;
+
+    const pid = parentId === null || parentId === undefined ? null : Number(parentId);
+    const siblings = getFolderChildren(pid);
+    const existing = siblings.find((f) => f.name.toLowerCase() === trimmed.toLowerCase());
+    if (existing) {
+      return existing;
+    }
+
+    const parentSegments = pid !== null ? getFolderPathSegments(pid) : [];
+    const pathSegments = [...parentSegments, trimmed];
+    const tempId = nextTempId();
+    const newFolder = {
+      id: tempId,
+      user_id: state.user.id,
+      name: trimmed,
+      parent_id: pid,
+      created_at: new Date().toISOString()
+    };
+
+    state.folders.push(newFolder);
+    saveCachedFolders(state.user.id, state.folders);
+
+    // If user currently has custom exam scope and parent folder is checked, inherit checked state
+    if (state.examScope.mode === "custom" && pid !== null && state.examScope.folderIds.includes(pid)) {
+      state.examScope.folderIds.push(tempId);
+      saveExamScope();
+    }
+
+    const op = { type: "create_folder", pathSegments };
+
+    if (!navigator.onLine || !supabaseClient || (pid !== null && pid < 0) || getPendingCount() > 0) {
+      enqueueOp(op);
+      if (navigator.onLine && getPendingCount() > 0) flushOfflineQueue();
+      return newFolder;
+    }
+
+    updateSyncBadge("syncing");
+    try {
+      const { data, error } = await supabaseClient
+        .from("folders")
+        .insert({ user_id: state.user.id, name: trimmed, parent_id: pid })
+        .select()
+        .single();
+
+      if (error) throw error;
+
+      if (data) {
+        const idx = state.folders.findIndex((f) => Number(f.id) === tempId);
+        if (idx !== -1) state.folders[idx] = data;
+        // Replace tempId in examScope if present
+        const scopeIdx = state.examScope.folderIds.indexOf(tempId);
+        if (scopeIdx !== -1) {
+          state.examScope.folderIds[scopeIdx] = Number(data.id);
+          saveExamScope();
+        }
+        saveCachedFolders(state.user.id, state.folders);
+        updateSyncBadge("synced");
+        return data;
+      }
+      updateSyncBadge("synced");
+      return newFolder;
+    } catch (err) {
+      if (isNetworkError(err)) {
+        enqueueOp(op);
+        return newFolder;
+      }
+      // Rollback on DB error (e.g. missing folders table)
+      state.folders = state.folders.filter((f) => Number(f.id) !== tempId);
+      saveCachedFolders(state.user.id, state.folders);
+      updateSyncBadge("error");
+      throw err;
+    }
+  }
+
+  async function renameFolder(folderId, newName) {
+    if (!state.user) return;
+    const fid = Number(folderId);
+    const folder = getFolderById(fid);
+    const trimmed = String(newName || "").trim();
+    if (!folder || !trimmed || trimmed === folder.name) return;
+
+    const pid = folder.parent_id === null || folder.parent_id === undefined ? null : Number(folder.parent_id);
+    const dup = getFolderChildren(pid).find(
+      (f) => Number(f.id) !== fid && f.name.toLowerCase() === trimmed.toLowerCase()
+    );
+    if (dup) {
+      alert(`同層已有資料夾「${dup.name}」。`);
+      return;
+    }
+
+    const oldPathSegments = getFolderPathSegments(fid);
+    folder.name = trimmed;
+    saveCachedFolders(state.user.id, state.folders);
+    renderFolderTree();
+    renderExamScopeBar();
+    renderWordList(searchInput.value);
+
+    const op = { type: "rename_folder", folderId: fid, oldPathSegments, newName: trimmed };
+
+    if (!navigator.onLine || !supabaseClient || fid < 0 || getPendingCount() > 0) {
+      enqueueOp(op);
+      if (navigator.onLine && getPendingCount() > 0) flushOfflineQueue();
+      return;
+    }
+
+    updateSyncBadge("syncing");
+    try {
+      const { error } = await supabaseClient.from("folders").update({ name: trimmed }).eq("id", fid);
+      if (error) throw error;
+      updateSyncBadge("synced");
+    } catch (err) {
+      if (isNetworkError(err)) {
+        enqueueOp(op);
+      } else {
+        updateSyncBadge("error");
+        alert("重新命名失敗：" + err.message);
+      }
+    }
+  }
+
+  async function deleteFolder(folderId) {
+    if (!state.user) return;
+    const fid = Number(folderId);
+    const folder = getFolderById(fid);
+    if (!folder) return;
+
+    const ok = confirm(
+      `確定刪除資料夾「${folder.name}」及其所有子資料夾嗎？\n（單字本身不會被刪除，若不再屬於其他資料夾會回到「📂 未分類」）`
+    );
+    if (!ok) return;
+
+    const pathSegments = getFolderPathSegments(fid);
+    const removeIds = new Set([fid, ...getDescendantFolderIds(fid)]);
+
+    state.folders = state.folders.filter((f) => !removeIds.has(Number(f.id)));
+    state.cardFolders = state.cardFolders.filter((l) => !removeIds.has(Number(l.folder_id)));
+    saveCachedFolders(state.user.id, state.folders);
+    saveCachedCardFolders(state.user.id, state.cardFolders);
+
+    if (typeof state.activeBrowseFolder === "number" && removeIds.has(state.activeBrowseFolder)) {
+      state.activeBrowseFolder = "all";
+    }
+    pruneExamScope();
+    applyFilter(true);
+
+    const op = { type: "delete_folder", folderId: fid, pathSegments };
+    if (!navigator.onLine || !supabaseClient || fid < 0 || getPendingCount() > 0) {
+      enqueueOp(op);
+      if (navigator.onLine && getPendingCount() > 0) flushOfflineQueue();
+      return;
+    }
+
+    updateSyncBadge("syncing");
+    try {
+      const { error } = await supabaseClient.from("folders").delete().eq("id", fid);
+      if (error) throw error;
+      updateSyncBadge("synced");
+    } catch (err) {
+      if (isNetworkError(err)) {
+        enqueueOp(op);
+      } else {
+        updateSyncBadge("error");
+      }
+    }
+  }
+
+  async function setCardFolders(card, targetFolderIds) {
+    if (!state.user || !card) return;
+    const cid = Number(card.id);
+    const desiredSet = new Set(targetFolderIds.map(Number));
+    const currentSet = getCardFolderIdSet(cid);
+
+    const toAdd = [];
+    const toRemove = [];
+    for (const fid of desiredSet) {
+      if (!currentSet.has(fid)) toAdd.push(fid);
+    }
+    for (const fid of currentSet) {
+      if (!desiredSet.has(fid)) toRemove.push(fid);
+    }
+    if (toAdd.length === 0 && toRemove.length === 0) return;
+
+    // Optimistic update
+    state.cardFolders = state.cardFolders.filter(
+      (l) => !(Number(l.card_id) === cid && toRemove.includes(Number(l.folder_id)))
+    );
+    for (const fid of toAdd) {
+      state.cardFolders.push({ card_id: cid, folder_id: fid });
+    }
+    saveCachedCardFolders(state.user.id, state.cardFolders);
+    applyFilter(true);
+
+    const opsToQueue = [];
+    for (const fid of toAdd) {
+      opsToQueue.push({
+        type: "add_card_folder",
+        cardId: cid,
+        english: card.english,
+        folderId: fid,
+        folderPathSegments: getFolderPathSegments(fid)
+      });
+    }
+    for (const fid of toRemove) {
+      opsToQueue.push({
+        type: "remove_card_folder",
+        cardId: cid,
+        english: card.english,
+        folderId: fid,
+        folderPathSegments: getFolderPathSegments(fid)
+      });
+    }
+
+    const hasTempIds = cid < 0 || toAdd.some((id) => id < 0) || toRemove.some((id) => id < 0);
+    if (!navigator.onLine || !supabaseClient || hasTempIds || getPendingCount() > 0) {
+      opsToQueue.forEach(enqueueOp);
+      if (navigator.onLine && getPendingCount() > 0) flushOfflineQueue();
+      return;
+    }
+
+    updateSyncBadge("syncing");
+    try {
+      if (toAdd.length > 0) {
+        const rows = toAdd.map((fid) => ({
+          user_id: state.user.id,
+          card_id: cid,
+          folder_id: fid
+        }));
+        const { error } = await supabaseClient
+          .from("card_folders")
+          .upsert(rows, { onConflict: "card_id,folder_id" });
+        if (error) throw error;
+      }
+      if (toRemove.length > 0) {
+        const { error } = await supabaseClient
+          .from("card_folders")
+          .delete()
+          .eq("card_id", cid)
+          .in("folder_id", toRemove);
+        if (error) throw error;
+      }
+      updateSyncBadge("synced");
+    } catch (err) {
+      if (isNetworkError(err)) {
+        opsToQueue.forEach(enqueueOp);
+      } else {
+        updateSyncBadge("error");
+      }
+    }
+  }
+
+  async function batchModifyCardFolders(cardIds, folderId, action) {
+    if (!state.user || cardIds.length === 0) return;
+    const fid = Number(folderId);
+    const folder = getFolderById(fid);
+    if (!folder) return;
+
+    const folderPathSegments = getFolderPathSegments(fid);
+    const cardMap = new Map(state.allCards.map((c) => [Number(c.id), c]));
+    const targetIds = cardIds.map(Number).filter((id) => cardMap.has(id));
+    if (targetIds.length === 0) return;
+
+    const changedCards = [];
+    if (action === "add") {
+      for (const cid of targetIds) {
+        const existingSet = getCardFolderIdSet(cid);
+        if (!existingSet.has(fid)) {
+          state.cardFolders.push({ card_id: cid, folder_id: fid });
+          changedCards.push(cardMap.get(cid));
+        }
+      }
+    } else {
+      const targetSet = new Set(targetIds);
+      for (const cid of targetIds) {
+        if (getCardFolderIdSet(cid).has(fid)) {
+          changedCards.push(cardMap.get(cid));
+        }
+      }
+      state.cardFolders = state.cardFolders.filter(
+        (l) => !(Number(l.folder_id) === fid && targetSet.has(Number(l.card_id)))
+      );
+    }
+
+    if (changedCards.length === 0) return;
+
+    saveCachedCardFolders(state.user.id, state.cardFolders);
+    applyFilter(true);
+
+    const opType = action === "add" ? "add_card_folder" : "remove_card_folder";
+    const queueOps = changedCards.map((card) => ({
+      type: opType,
+      cardId: Number(card.id),
+      english: card.english,
+      folderId: fid,
+      folderPathSegments
+    }));
+
+    const hasTempIds = fid < 0 || changedCards.some((c) => Number(c.id) < 0);
+    if (!navigator.onLine || !supabaseClient || hasTempIds || getPendingCount() > 0) {
+      queueOps.forEach(enqueueOp);
+      if (navigator.onLine && getPendingCount() > 0) flushOfflineQueue();
+      return;
+    }
+
+    updateSyncBadge("syncing");
+    try {
+      const cids = changedCards.map((c) => Number(c.id));
+      if (action === "add") {
+        const rows = cids.map((cid) => ({
+          user_id: state.user.id,
+          card_id: cid,
+          folder_id: fid
+        }));
+        const { error } = await supabaseClient
+          .from("card_folders")
+          .upsert(rows, { onConflict: "card_id,folder_id" });
+        if (error) throw error;
+      } else {
+        const { error } = await supabaseClient
+          .from("card_folders")
+          .delete()
+          .eq("folder_id", fid)
+          .in("card_id", cids);
+        if (error) throw error;
+      }
+      updateSyncBadge("synced");
+    } catch (err) {
+      if (isNetworkError(err)) {
+        queueOps.forEach(enqueueOp);
+      } else {
+        updateSyncBadge("error");
+      }
+    }
+  }
+
+  async function ensureFolderPath(segments) {
+    let parentId = null;
+    let lastFolder = null;
+    for (const rawSeg of segments) {
+      const seg = rawSeg.trim();
+      if (!seg) continue;
+      const existing = getFolderChildren(parentId).find(
+        (f) => f.name.toLowerCase() === seg.toLowerCase()
+      );
+      if (existing) {
+        lastFolder = existing;
+        parentId = Number(existing.id);
+      } else {
+        lastFolder = await createFolder(seg, parentId);
+        if (!lastFolder) break;
+        parentId = Number(lastFolder.id);
+      }
+    }
+    return lastFolder ? Number(lastFolder.id) : null;
   }
 
   // --- Optimistic Instant Rating ---
@@ -630,7 +1500,6 @@ document.addEventListener("DOMContentLoaded", () => {
     const newReviewCount = (currentCard.review_count || 0) + 1;
     const nowIso = new Date().toISOString();
 
-    // 1. Optimistic local update immediately (zero lag)
     currentCard.level = level;
     currentCard.review_count = newReviewCount;
     currentCard.last_reviewed_at = nowIso;
@@ -643,10 +1512,10 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     saveCachedCards(state.user.id, state.allCards);
-    state.stats = computeStats(state.allCards);
+    const scopedCards = getExamScopedCards();
+    state.stats = computeStats(scopedCards);
     renderStats();
 
-    // 2. Advance card immediately; remove from current filtered deck if level no longer matches
     if (state.currentFilter !== "all" && Number(state.currentFilter) !== level) {
       state.cards.splice(state.currentIndex, 1);
       if (state.currentIndex >= state.cards.length) {
@@ -655,9 +1524,8 @@ document.addEventListener("DOMContentLoaded", () => {
     } else if (state.cards.length > 0) {
       state.currentIndex = (state.currentIndex + 1) % state.cards.length;
     }
-    renderCurrentCard({ instantReset: true });
+    renderCurrentCard({ instantReset: true, scopedCount: scopedCards.length });
 
-    // 3. Background cloud sync or offline queue
     const op = {
       type: "rate",
       cardId: Number(currentCard.id),
@@ -704,9 +1572,11 @@ document.addEventListener("DOMContentLoaded", () => {
     if (!targetCard) return;
     if (!confirm(`Are you sure you want to delete "${targetCard.english}"?`)) return;
 
-    // Optimistic local delete
     state.allCards = state.allCards.filter((c) => Number(c.id) !== numericId);
+    state.cardFolders = state.cardFolders.filter((l) => Number(l.card_id) !== numericId);
+    state.selectedWordIds.delete(numericId);
     saveCachedCards(state.user.id, state.allCards);
+    saveCachedCardFolders(state.user.id, state.cardFolders);
     applyFilter(true);
 
     const op = {
@@ -737,6 +1607,42 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   }
 
+  // --- Checklist Renderer for Upload & Add/Edit Word Modals ---
+  function renderFolderChecklist(container, selectedIdsSet) {
+    const flat = getFlattenedFolderTree();
+    container.innerHTML = "";
+
+    if (flat.length === 0) {
+      container.innerHTML = `<span class="folder-checklist-empty">尚未建立任何資料夾（可先在 Word List 建立，或點右側「+ 新資料夾」）</span>`;
+      return;
+    }
+
+    for (const { folder, depth } of flat) {
+      const fid = Number(folder.id);
+      const label = document.createElement("label");
+      label.className = "folder-check-item";
+      label.style.paddingLeft = `${depth * 16}px`;
+
+      const cb = document.createElement("input");
+      cb.type = "checkbox";
+      cb.value = String(fid);
+      cb.checked = selectedIdsSet.has(fid);
+
+      const textSpan = document.createElement("span");
+      textSpan.textContent = `📁 ${folder.name}`;
+
+      label.appendChild(cb);
+      label.appendChild(textSpan);
+      container.appendChild(label);
+    }
+  }
+
+  function getCheckedFolderIds(container) {
+    return Array.from(container.querySelectorAll('input[type="checkbox"]:checked')).map((cb) =>
+      Number(cb.value)
+    );
+  }
+
   // --- Add / Edit Word Modal ---
   function openAddWordModal() {
     wordFormTitle.textContent = "Add New Word";
@@ -746,6 +1652,13 @@ document.addEventListener("DOMContentLoaded", () => {
     inputWordLevel.value = "1";
     btnSubmitWordForm.textContent = "Save Word";
     wordFormFeedback.classList.add("hidden");
+
+    const preselected = new Set();
+    if (typeof state.activeBrowseFolder === "number") {
+      preselected.add(state.activeBrowseFolder);
+    }
+    renderFolderChecklist(wordFormFolders, preselected);
+
     wordFormModal.classList.remove("hidden");
     setTimeout(() => inputWordEnglish.focus(), 30);
   }
@@ -758,6 +1671,9 @@ document.addEventListener("DOMContentLoaded", () => {
     inputWordLevel.value = String(card.level || 1);
     btnSubmitWordForm.textContent = "Update Word";
     wordFormFeedback.classList.add("hidden");
+
+    renderFolderChecklist(wordFormFolders, getCardFolderIdSet(card.id));
+
     wordFormModal.classList.remove("hidden");
     setTimeout(() => inputWordEnglish.focus(), 30);
   }
@@ -780,6 +1696,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const chinese = inputWordChinese.value.trim();
     const level = Number(inputWordLevel.value) || 1;
     const editingIdRaw = editCardId.value.trim();
+    const selectedFolderIds = getCheckedFolderIds(wordFormFolders);
 
     if (!english || !chinese) {
       showWordFormFeedback("Please fill in both English word and Chinese translation.");
@@ -790,8 +1707,9 @@ document.addEventListener("DOMContentLoaded", () => {
     wordFormFeedback.classList.add("hidden");
 
     try {
+      let savedCard = null;
+
       if (editingIdRaw) {
-        // Edit existing word
         const numericId = Number(editingIdRaw);
         const target = state.allCards.find((c) => Number(c.id) === numericId);
         if (!target) throw new Error("Card not found.");
@@ -807,8 +1725,8 @@ document.addEventListener("DOMContentLoaded", () => {
         target.english = english;
         target.chinese = chinese;
         target.level = level;
+        savedCard = target;
         saveCachedCards(state.user.id, state.allCards);
-        applyFilter(true);
 
         const op = { type: "edit", cardId: numericId, oldEnglish, english, chinese, level };
         if (!navigator.onLine || !supabaseClient || numericId < 0 || getPendingCount() > 0) {
@@ -831,7 +1749,6 @@ document.addEventListener("DOMContentLoaded", () => {
           }
         }
       } else {
-        // Add new word (or update if same English word already exists)
         const existing = state.allCards.find(
           (c) => c.english.toLowerCase() === english.toLowerCase()
         );
@@ -840,9 +1757,10 @@ document.addEventListener("DOMContentLoaded", () => {
         if (existing) {
           existing.chinese = chinese;
           existing.level = level;
+          savedCard = existing;
         } else {
-          state.allCards.push({
-            id: -Date.now(),
+          savedCard = {
+            id: nextTempId(),
             user_id: state.user.id,
             english: canonicalEnglish,
             chinese,
@@ -850,10 +1768,10 @@ document.addEventListener("DOMContentLoaded", () => {
             review_count: 0,
             last_reviewed_at: null,
             created_at: new Date().toISOString()
-          });
+          };
+          state.allCards.push(savedCard);
         }
         saveCachedCards(state.user.id, state.allCards);
-        applyFilter(true);
 
         const op = {
           type: "upsert",
@@ -896,12 +1814,18 @@ document.addEventListener("DOMContentLoaded", () => {
             );
             if (idx !== -1) {
               state.allCards[idx] = data;
+              savedCard = data;
               saveCachedCards(state.user.id, state.allCards);
-              applyFilter(true);
             }
             updateSyncBadge("synced");
           }
         }
+      }
+
+      if (savedCard) {
+        await setCardFolders(savedCard, selectedFolderIds);
+      } else {
+        applyFilter(true);
       }
 
       closeWordFormModal();
@@ -912,7 +1836,7 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   }
 
-  // --- CSV Parsing & Offline-Aware Upsert ---
+  // --- CSV Parsing & Offline-Aware Upsert (with optional folder column) ---
   function decodeCsvBuffer(arrayBuffer) {
     const encodings = ["utf-8", "gbk", "windows-1252"];
     for (const enc of encodings) {
@@ -980,6 +1904,26 @@ document.addEventListener("DOMContentLoaded", () => {
     return rows.filter((r) => r.some((field) => field.trim() !== ""));
   }
 
+  function parseFolderPathsCell(cellValue) {
+    if (!cellValue) return [];
+    const groups = String(cellValue)
+      .split(/[;|]+/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+
+    const paths = [];
+    for (const g of groups) {
+      const segments = g
+        .split(/[\/\\]+/)
+        .map((s) => s.trim())
+        .filter(Boolean);
+      if (segments.length > 0) {
+        paths.push(segments);
+      }
+    }
+    return paths;
+  }
+
   function extractVocabPairs(csvText) {
     const rows = parseCsvRows(csvText);
     if (rows.length === 0) {
@@ -989,6 +1933,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const header = rows[0].map((h) => h.trim().toLowerCase());
     let engIdx = -1;
     let chnIdx = -1;
+    let folderIdx = -1;
 
     header.forEach((col, i) => {
       if ((col.includes("english") || col.includes("vocab") || col.includes("word")) && engIdx === -1) {
@@ -999,6 +1944,17 @@ document.addEventListener("DOMContentLoaded", () => {
         chnIdx === -1
       ) {
         chnIdx = i;
+      }
+      if (
+        (col.includes("folder") ||
+          col.includes("category") ||
+          col.includes("deck") ||
+          col.includes("tag") ||
+          col.includes("分類") ||
+          col.includes("資料夾")) &&
+        folderIdx === -1
+      ) {
+        folderIdx = i;
       }
     });
 
@@ -1021,7 +1977,16 @@ document.addEventListener("DOMContentLoaded", () => {
         const eng = row[engIdx].trim();
         const chn = row[chnIdx].trim();
         if (eng && chn) {
-          dedupMap.set(eng.toLowerCase(), { english: eng, chinese: chn });
+          const folderPaths =
+            folderIdx !== -1 && row.length > folderIdx ? parseFolderPathsCell(row[folderIdx]) : [];
+          const key = eng.toLowerCase();
+          const prev = dedupMap.get(key);
+          if (prev) {
+            prev.chinese = chn;
+            prev.folderPaths.push(...folderPaths);
+          } else {
+            dedupMap.set(key, { english: eng, chinese: chn, folderPaths });
+          }
         }
       }
     }
@@ -1033,11 +1998,24 @@ document.addEventListener("DOMContentLoaded", () => {
     return pairs;
   }
 
-  async function upsertVocabPairs(pairs) {
+  async function upsertVocabPairs(pairs, modalTargetFolderIds = []) {
     if (!state.user) {
       throw new Error("Not signed in.");
     }
 
+    // 1. Resolve all folder paths mentioned in CSV
+    const pathToFolderId = new Map();
+    for (const pair of pairs) {
+      for (const segments of pair.folderPaths || []) {
+        const pathKey = segments.map((s) => s.toLowerCase()).join("/");
+        if (!pathToFolderId.has(pathKey)) {
+          const fid = await ensureFolderPath(segments);
+          if (fid !== null) pathToFolderId.set(pathKey, fid);
+        }
+      }
+    }
+
+    // 2. Build card upsert payload
     const existingMap = new Map();
     for (const c of state.allCards) {
       existingMap.set(c.english.toLowerCase(), c);
@@ -1045,7 +2023,6 @@ document.addEventListener("DOMContentLoaded", () => {
 
     let inserted = 0;
     let updated = 0;
-    let tempSeed = Date.now();
 
     const payload = pairs.map(({ english, chinese }) => {
       const key = english.toLowerCase();
@@ -1061,7 +2038,7 @@ document.addEventListener("DOMContentLoaded", () => {
       } else {
         inserted++;
         const newCard = {
-          id: -(tempSeed++),
+          id: nextTempId(),
           user_id: state.user.id,
           english,
           chinese,
@@ -1080,11 +2057,41 @@ document.addEventListener("DOMContentLoaded", () => {
       }
     });
 
-    // Apply locally immediately
+    // 3. Collect desired card <-> folder links
+    const desiredLinksByEnglish = new Map();
+    for (const pair of pairs) {
+      const cardObj = existingMap.get(pair.english.toLowerCase());
+      if (!cardObj) continue;
+      const fidSet = new Set(modalTargetFolderIds.map(Number));
+      for (const segments of pair.folderPaths || []) {
+        const pathKey = segments.map((s) => s.toLowerCase()).join("/");
+        const fid = pathToFolderId.get(pathKey);
+        if (fid !== undefined) fidSet.add(fid);
+      }
+      if (fidSet.size > 0) {
+        desiredLinksByEnglish.set(cardObj.english.toLowerCase(), {
+          card: cardObj,
+          folderIds: Array.from(fidSet)
+        });
+      }
+    }
+
+    // Apply card_folders optimistically locally
+    for (const { card, folderIds } of desiredLinksByEnglish.values()) {
+      const cid = Number(card.id);
+      const currentSet = getCardFolderIdSet(cid);
+      for (const fid of folderIds) {
+        if (!currentSet.has(fid)) {
+          state.cardFolders.push({ card_id: cid, folder_id: fid });
+        }
+      }
+    }
+
     saveCachedCards(state.user.id, state.allCards);
+    saveCachedCardFolders(state.user.id, state.cardFolders);
     applyFilter(false);
 
-    if (!navigator.onLine || !supabaseClient || getPendingCount() > 0) {
+    const queueCardAndFolderOps = () => {
       for (const item of payload) {
         enqueueOp({
           type: "upsert",
@@ -1093,6 +2100,21 @@ document.addEventListener("DOMContentLoaded", () => {
           preserveProgress: true
         });
       }
+      for (const { card, folderIds } of desiredLinksByEnglish.values()) {
+        for (const fid of folderIds) {
+          enqueueOp({
+            type: "add_card_folder",
+            cardId: Number(card.id),
+            english: card.english,
+            folderId: fid,
+            folderPathSegments: getFolderPathSegments(fid)
+          });
+        }
+      }
+    };
+
+    if (!navigator.onLine || !supabaseClient || getPendingCount() > 0) {
+      queueCardAndFolderOps();
       if (navigator.onLine && getPendingCount() > 0) {
         flushOfflineQueue();
       }
@@ -1102,26 +2124,57 @@ document.addEventListener("DOMContentLoaded", () => {
     const batchSize = 500;
     updateSyncBadge("syncing");
     try {
+      const returnedCards = [];
       for (let i = 0; i < payload.length; i += batchSize) {
         const batch = payload.slice(i, i + batchSize);
-        const { error } = await supabaseClient
+        const { data, error } = await supabaseClient
           .from("cards")
-          .upsert(batch, { onConflict: "user_id,english" });
+          .upsert(batch, { onConflict: "user_id,english" })
+          .select("id, english");
         if (error) throw error;
+        if (data) returnedCards.push(...data);
       }
 
-      await fetchAllCards({ skipFlush: true });
+      if (desiredLinksByEnglish.size > 0) {
+        const remoteIdByEnglish = new Map(
+          returnedCards.map((r) => [r.english.toLowerCase(), Number(r.id)])
+        );
+        const linkRows = [];
+        for (const [engKey, { card, folderIds }] of desiredLinksByEnglish.entries()) {
+          const cid = remoteIdByEnglish.get(engKey) || Number(card.id);
+          if (cid <= 0) continue;
+          for (const fid of folderIds) {
+            if (fid > 0) {
+              linkRows.push({
+                user_id: state.user.id,
+                card_id: cid,
+                folder_id: fid
+              });
+            } else {
+              enqueueOp({
+                type: "add_card_folder",
+                cardId: cid,
+                english: card.english,
+                folderId: fid,
+                folderPathSegments: getFolderPathSegments(fid)
+              });
+            }
+          }
+        }
+        for (let i = 0; i < linkRows.length; i += batchSize) {
+          const batch = linkRows.slice(i, i + batchSize);
+          const { error: linkErr } = await supabaseClient
+            .from("card_folders")
+            .upsert(batch, { onConflict: "card_id,folder_id" });
+          if (linkErr) throw linkErr;
+        }
+      }
+
+      await fetchAllData({ skipFlush: true });
       return { inserted, updated, offlineQueued: false };
     } catch (err) {
       if (isNetworkError(err)) {
-        for (const item of payload) {
-          enqueueOp({
-            type: "upsert",
-            english: item.english,
-            chinese: item.chinese,
-            preserveProgress: true
-          });
-        }
+        queueCardAndFolderOps();
         return { inserted, updated, offlineQueued: true };
       }
       updateSyncBadge("error");
@@ -1157,11 +2210,26 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   }
 
-  function renderCurrentCard({ instantReset = false } = {}) {
+  function renderCurrentCard({ instantReset = false, scopedCount = null } = {}) {
     if (state.cards.length === 0) {
       emptyState.classList.remove("hidden");
       cardStage.classList.add("hidden");
       cardCounter.textContent = "Card 0 / 0";
+
+      const isCustomEmpty =
+        state.examScope.mode === "custom" &&
+        state.allCards.length > 0 &&
+        (scopedCount === 0 || getExamScopedCards().length === 0);
+
+      if (isCustomEmpty) {
+        emptyTitle.textContent = "目前考試範圍內沒有單字";
+        emptyDesc.textContent = "請點上方「選擇考試資料夾」勾選有單字的資料夾，或重設為全部單字。";
+        btnEmptyResetScope.classList.remove("hidden");
+      } else {
+        emptyTitle.textContent = "No Cards Found in this Filter";
+        emptyDesc.textContent = "Upload a .csv file or switch tabs to review your words.";
+        btnEmptyResetScope.classList.add("hidden");
+      }
       return;
     }
 
@@ -1243,20 +2311,249 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   }
 
-  // --- Word List Table ---
+  // --- Folder Tree & Word List Dual-Pane UI ---
+  function selectBrowseFolder(target) {
+    state.activeBrowseFolder = target;
+    state.selectedWordIds.clear();
+    renderFolderTree();
+    renderWordList(searchInput.value);
+  }
+
+  function renderFolderTree() {
+    folderCountAll.textContent = String(state.allCards.length);
+    folderCountUncategorized.textContent = String(getUncategorizedCardCount());
+
+    folderRowAll.classList.toggle("active", state.activeBrowseFolder === "all");
+    folderRowUncategorized.classList.toggle("active", state.activeBrowseFolder === "uncategorized");
+
+    cbExamUncategorized.checked =
+      state.examScope.mode === "all" || Boolean(state.examScope.includeUncategorized);
+
+    if (state.activeBrowseFolder === "all") {
+      activeFolderTitle.textContent = "📚 全部單字";
+    } else if (state.activeBrowseFolder === "uncategorized") {
+      activeFolderTitle.textContent = "📂 未分類";
+    } else {
+      const f = getFolderById(state.activeBrowseFolder);
+      activeFolderTitle.textContent = f ? `📁 ${getFolderFullPath(f.id)}` : "📚 全部單字";
+    }
+
+    folderTreeList.innerHTML = "";
+    if (state.folders.length === 0) {
+      folderTreeList.innerHTML = `<div class="folder-tree-empty">尚無資料夾<br>點上方「+ 新增資料夾」建立課本或單字書分類</div>`;
+      return;
+    }
+
+    const visited = new Set();
+
+    function renderNode(folder, depth) {
+      const fid = Number(folder.id);
+      if (visited.has(fid)) return;
+      visited.add(fid);
+
+      const children = getFolderChildren(fid);
+      const hasChildren = children.length > 0;
+      const isCollapsed = state.collapsedFolders.has(fid);
+      const tri = getFolderTriState(fid);
+
+      const row = document.createElement("div");
+      row.className = "folder-row";
+      if (state.activeBrowseFolder === fid) {
+        row.classList.add("active");
+      }
+      row.style.paddingLeft = `${6 + depth * 16}px`;
+
+      if (hasChildren) {
+        const toggleBtn = document.createElement("button");
+        toggleBtn.type = "button";
+        toggleBtn.className = "folder-toggle";
+        toggleBtn.title = isCollapsed ? "展開子資料夾" : "收合子資料夾";
+        toggleBtn.textContent = isCollapsed ? "▸" : "▾";
+        toggleBtn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          if (state.collapsedFolders.has(fid)) {
+            state.collapsedFolders.delete(fid);
+          } else {
+            state.collapsedFolders.add(fid);
+          }
+          renderFolderTree();
+        });
+        row.appendChild(toggleBtn);
+      } else {
+        const spacer = document.createElement("span");
+        spacer.className = "folder-row-spacer";
+        row.appendChild(spacer);
+      }
+
+      const cb = document.createElement("input");
+      cb.type = "checkbox";
+      cb.className = "folder-exam-cb";
+      cb.title = "勾選納入考試範圍";
+      cb.checked = tri.checked;
+      cb.indeterminate = tri.indeterminate;
+      cb.addEventListener("change", () => toggleExamFolder(fid));
+      row.appendChild(cb);
+
+      const selBtn = document.createElement("button");
+      selBtn.type = "button";
+      selBtn.className = "folder-select-btn";
+      selBtn.innerHTML = `<span class="folder-name">📁 ${escapeHtml(folder.name)}</span><span class="folder-count">${getFolderCardCount(fid)}</span>`;
+      selBtn.addEventListener("click", () => selectBrowseFolder(fid));
+      row.appendChild(selBtn);
+
+      const actions = document.createElement("div");
+      actions.className = "folder-row-actions";
+
+      const btnAddSub = document.createElement("button");
+      btnAddSub.type = "button";
+      btnAddSub.className = "folder-act-btn";
+      btnAddSub.title = "新增子資料夾";
+      btnAddSub.textContent = "+";
+      btnAddSub.addEventListener("click", async (e) => {
+        e.stopPropagation();
+        const subName = prompt(`在「${folder.name}」底下新增子資料夾名稱：`);
+        if (subName && subName.trim()) {
+          state.collapsedFolders.delete(fid);
+          try {
+            await createFolder(subName.trim(), fid);
+            renderFolderTree();
+            renderWordList(searchInput.value);
+          } catch (err) {
+            alert("建立資料夾失敗：" + err.message);
+          }
+        }
+      });
+
+      const btnRename = document.createElement("button");
+      btnRename.type = "button";
+      btnRename.className = "folder-act-btn";
+      btnRename.title = "重新命名";
+      btnRename.textContent = "✏️";
+      btnRename.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const nextName = prompt("輸入新的資料夾名稱：", folder.name);
+        if (nextName && nextName.trim()) {
+          renameFolder(fid, nextName.trim());
+        }
+      });
+
+      const btnDel = document.createElement("button");
+      btnDel.type = "button";
+      btnDel.className = "folder-act-btn del";
+      btnDel.title = "刪除資料夾";
+      btnDel.textContent = "🗑️";
+      btnDel.addEventListener("click", (e) => {
+        e.stopPropagation();
+        deleteFolder(fid);
+      });
+
+      actions.appendChild(btnAddSub);
+      actions.appendChild(btnRename);
+      actions.appendChild(btnDel);
+      row.appendChild(actions);
+
+      folderTreeList.appendChild(row);
+
+      if (hasChildren && !isCollapsed) {
+        for (const child of children) {
+          renderNode(child, depth + 1);
+        }
+      }
+    }
+
+    for (const rootFolder of getFolderChildren(null)) {
+      renderNode(rootFolder, 0);
+    }
+  }
+
+  function updateBatchBarUI(visibleList) {
+    // Prune selections no longer in allCards
+    const validCardIds = new Set(state.allCards.map((c) => Number(c.id)));
+    for (const id of Array.from(state.selectedWordIds)) {
+      if (!validCardIds.has(id)) state.selectedWordIds.delete(id);
+    }
+
+    const selectedCount = state.selectedWordIds.size;
+    if (selectedCount === 0) {
+      batchActionBar.classList.add("hidden");
+    } else {
+      batchActionBar.classList.remove("hidden");
+      batchSelectedCount.textContent = `已選取 ${selectedCount} 個`;
+    }
+
+    // Sync selectAllWordsCb state
+    if (visibleList.length === 0) {
+      selectAllWordsCb.checked = false;
+      selectAllWordsCb.indeterminate = false;
+    } else {
+      let checkedInView = 0;
+      for (const c of visibleList) {
+        if (state.selectedWordIds.has(Number(c.id))) checkedInView++;
+      }
+      selectAllWordsCb.checked = checkedInView === visibleList.length;
+      selectAllWordsCb.indeterminate = checkedInView > 0 && checkedInView < visibleList.length;
+    }
+
+    // Populate batchTargetFolder select
+    const prevValue = batchTargetFolder.value;
+    const flat = getFlattenedFolderTree();
+    batchTargetFolder.innerHTML = "";
+    if (flat.length === 0) {
+      const opt = document.createElement("option");
+      opt.value = "";
+      opt.textContent = "(請先在左側新增資料夾)";
+      batchTargetFolder.appendChild(opt);
+      btnBatchAddFolder.disabled = true;
+      btnBatchRemoveFolder.disabled = true;
+    } else {
+      btnBatchAddFolder.disabled = false;
+      btnBatchRemoveFolder.disabled = false;
+      for (const { folder, path } of flat) {
+        const opt = document.createElement("option");
+        opt.value = String(folder.id);
+        opt.textContent = path;
+        batchTargetFolder.appendChild(opt);
+      }
+      if (prevValue && flat.some((x) => String(x.folder.id) === prevValue)) {
+        batchTargetFolder.value = prevValue;
+      } else if (typeof state.activeBrowseFolder === "number") {
+        batchTargetFolder.value = String(state.activeBrowseFolder);
+      }
+    }
+  }
+
   function renderWordList(searchQuery = "") {
+    let baseList = state.allCards;
+
+    if (state.activeBrowseFolder === "uncategorized") {
+      baseList = state.allCards.filter((c) => getCardFolderIdSet(c.id).size === 0);
+    } else if (typeof state.activeBrowseFolder === "number") {
+      const targetIds = new Set([
+        state.activeBrowseFolder,
+        ...getDescendantFolderIds(state.activeBrowseFolder)
+      ]);
+      baseList = state.allCards.filter((c) => {
+        const fSet = getCardFolderIdSet(c.id);
+        for (const fid of fSet) {
+          if (targetIds.has(fid)) return true;
+        }
+        return false;
+      });
+    }
+
     const q = searchQuery.trim().toLowerCase();
     const list = q
-      ? state.allCards.filter(
+      ? baseList.filter(
           (c) => c.english.toLowerCase().includes(q) || c.chinese.toLowerCase().includes(q)
         )
-      : state.allCards;
+      : baseList;
 
     tableTotalCount.textContent = `${list.length} cards`;
+    updateBatchBarUI(list);
     vocabTableBody.innerHTML = "";
 
     if (list.length === 0) {
-      vocabTableBody.innerHTML = `<tr><td colspan="6" style="text-align:center; color:#94a3b8; padding:30px;">No matching vocabulary found.</td></tr>`;
+      vocabTableBody.innerHTML = `<tr><td colspan="7" style="text-align:center; color:#94a3b8; padding:30px;">No matching vocabulary found.</td></tr>`;
       return;
     }
 
@@ -1264,10 +2561,29 @@ document.addEventListener("DOMContentLoaded", () => {
 
     list.forEach((c, idx) => {
       const meta = getLevelMeta(c.level);
+      const cid = Number(c.id);
+      const folderIds = Array.from(getCardFolderIdSet(cid));
+      const chipsHtml =
+        folderIds.length > 0
+          ? `<div class="word-folder-chips">${folderIds
+              .map((fid) => getFolderById(fid))
+              .filter(Boolean)
+              .map((f) => `<span class="folder-chip">${escapeHtml(getFolderFullPath(f.id))}</span>`)
+              .join("")}</div>`
+          : "";
+
       const tr = document.createElement("tr");
       tr.innerHTML = `
+        <td class="col-check">
+          <input type="checkbox" class="word-row-cb" data-id="${c.id}" ${
+        state.selectedWordIds.has(cid) ? "checked" : ""
+      }>
+        </td>
         <td>${idx + 1}</td>
-        <td><strong>${escapeHtml(c.english)}</strong></td>
+        <td>
+          <strong>${escapeHtml(c.english)}</strong>
+          ${chipsHtml}
+        </td>
         <td>${escapeHtml(c.chinese)}</td>
         <td><span class="level-pill ${meta.className}">${meta.text}</span></td>
         <td>${c.review_count || 0}</td>
@@ -1279,6 +2595,18 @@ document.addEventListener("DOMContentLoaded", () => {
         </td>
       `;
       vocabTableBody.appendChild(tr);
+    });
+
+    vocabTableBody.querySelectorAll(".word-row-cb").forEach((cb) => {
+      cb.addEventListener("change", () => {
+        const cid = Number(cb.dataset.id);
+        if (cb.checked) {
+          state.selectedWordIds.add(cid);
+        } else {
+          state.selectedWordIds.delete(cid);
+        }
+        updateBatchBarUI(list);
+      });
     });
 
     vocabTableBody.querySelectorAll(".btn-edit").forEach((btn) => {
@@ -1384,7 +2712,7 @@ document.addEventListener("DOMContentLoaded", () => {
     try {
       cardSwipeWrap.setPointerCapture(e.pointerId);
     } catch (_) {
-      // Ignore if capture is unsupported
+      // Ignore
     }
   });
 
@@ -1524,6 +2852,8 @@ document.addEventListener("DOMContentLoaded", () => {
     }
     state.user = null;
     state.allCards = [];
+    state.folders = [];
+    state.cardFolders = [];
     state.cards = [];
     showAuthScreen();
   });
@@ -1566,6 +2896,16 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   });
 
+  // Exam Scope Bar Controls
+  btnResetExamScope.addEventListener("click", selectAllExamScope);
+  btnEmptyResetScope.addEventListener("click", selectAllExamScope);
+  btnOpenFolderPicker.addEventListener("click", () => {
+    wordListModal.classList.remove("hidden");
+    searchInput.value = "";
+    renderFolderTree();
+    renderWordList();
+  });
+
   // Keyboard Shortcuts
   window.addEventListener("keydown", (e) => {
     const tag = document.activeElement ? document.activeElement.tagName : "";
@@ -1604,6 +2944,26 @@ document.addEventListener("DOMContentLoaded", () => {
   btnCancelWordForm.addEventListener("click", closeWordFormModal);
   wordForm.addEventListener("submit", handleSaveWordForm);
 
+  btnQuickNewFolderInForm.addEventListener("click", async () => {
+    const name = prompt("輸入新資料夾名稱（可輸入如 課本/Unit 1 建立多層）：");
+    if (!name || !name.trim()) return;
+    try {
+      const checkedBefore = new Set(getCheckedFolderIds(wordFormFolders));
+      const segments = name
+        .split(/[\/\\]+/)
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const newId = await ensureFolderPath(segments);
+      if (newId !== null) checkedBefore.add(newId);
+      renderFolderChecklist(wordFormFolders, checkedBefore);
+      if (!wordListModal.classList.contains("hidden")) {
+        renderFolderTree();
+      }
+    } catch (err) {
+      alert("建立資料夾失敗：" + err.message);
+    }
+  });
+
   // Upload Modal Controls
   btnOpenUpload.addEventListener("click", () => {
     uploadFeedback.classList.add("hidden");
@@ -1614,6 +2974,7 @@ document.addEventListener("DOMContentLoaded", () => {
     state.selectedFile = null;
     dropzone.querySelector(".drop-text").innerHTML =
       "<strong>Click to browse</strong> or drag and drop your .csv file here";
+    renderFolderChecklist(uploadTargetFolders, new Set());
     uploadModal.classList.remove("hidden");
   });
 
@@ -1672,7 +3033,8 @@ document.addEventListener("DOMContentLoaded", () => {
       }
 
       const pairs = extractVocabPairs(text);
-      const { inserted, updated, offlineQueued } = await upsertVocabPairs(pairs);
+      const modalFolderIds = getCheckedFolderIds(uploadTargetFolders);
+      const { inserted, updated, offlineQueued } = await upsertVocabPairs(pairs, modalFolderIds);
 
       const msg = offlineQueued
         ? `Saved offline! Inserted: ${inserted}, Updated: ${updated}. Will sync automatically when back online.`
@@ -1698,7 +3060,7 @@ document.addEventListener("DOMContentLoaded", () => {
       if (!res.ok) throw new Error("Could not load sample.csv");
       const text = await res.text();
       const pairs = extractVocabPairs(text);
-      await upsertVocabPairs(pairs);
+      await upsertVocabPairs(pairs, []);
     } catch (err) {
       console.error("Error loading sample:", err);
       alert("載入範例字庫失敗：" + (err.message || "未知錯誤"));
@@ -1708,16 +3070,76 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   });
 
-  // Word List Modal Controls
+  // Word List & Folder Manager Controls
   btnToggleList.addEventListener("click", () => {
     wordListModal.classList.remove("hidden");
     searchInput.value = "";
+    renderFolderTree();
     renderWordList();
   });
   btnCloseList.addEventListener("click", () => wordListModal.classList.add("hidden"));
 
+  btnNewRootFolder.addEventListener("click", async () => {
+    const name = prompt("輸入新資料夾名稱（例如：課本、多益單字書，或輸入 課本/Unit 1 建立多層）：");
+    if (!name || !name.trim()) return;
+    try {
+      const segments = name
+        .split(/[\/\\]+/)
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const newId = await ensureFolderPath(segments);
+      if (newId !== null) {
+        state.activeBrowseFolder = newId;
+      }
+      renderFolderTree();
+      renderWordList(searchInput.value);
+    } catch (err) {
+      alert("建立資料夾失敗：" + err.message);
+    }
+  });
+
+  btnBrowseAll.addEventListener("click", () => selectBrowseFolder("all"));
+  btnBrowseUncategorized.addEventListener("click", () => selectBrowseFolder("uncategorized"));
+  cbExamUncategorized.addEventListener("change", toggleExamUncategorized);
+  btnExamSelectAll.addEventListener("click", selectAllExamScope);
+  btnExamClearAll.addEventListener("click", clearAllExamScope);
+
   searchInput.addEventListener("input", (e) => {
     renderWordList(e.target.value);
+  });
+
+  selectAllWordsCb.addEventListener("change", () => {
+    const checkboxes = vocabTableBody.querySelectorAll(".word-row-cb");
+    checkboxes.forEach((cb) => {
+      const cid = Number(cb.dataset.id);
+      cb.checked = selectAllWordsCb.checked;
+      if (selectAllWordsCb.checked) {
+        state.selectedWordIds.add(cid);
+      } else {
+        state.selectedWordIds.delete(cid);
+      }
+    });
+    const visibleCards = Array.from(checkboxes)
+      .map((cb) => state.allCards.find((c) => Number(c.id) === Number(cb.dataset.id)))
+      .filter(Boolean);
+    updateBatchBarUI(visibleCards);
+  });
+
+  btnBatchAddFolder.addEventListener("click", async () => {
+    const fid = Number(batchTargetFolder.value);
+    if (!fid || state.selectedWordIds.size === 0) return;
+    await batchModifyCardFolders(Array.from(state.selectedWordIds), fid, "add");
+  });
+
+  btnBatchRemoveFolder.addEventListener("click", async () => {
+    const fid = Number(batchTargetFolder.value);
+    if (!fid || state.selectedWordIds.size === 0) return;
+    await batchModifyCardFolders(Array.from(state.selectedWordIds), fid, "remove");
+  });
+
+  btnBatchClearSelect.addEventListener("click", () => {
+    state.selectedWordIds.clear();
+    renderWordList(searchInput.value);
   });
 
   // Online / Offline & Visibility Listeners
@@ -1725,7 +3147,7 @@ document.addEventListener("DOMContentLoaded", () => {
     updateSyncBadge();
     if (state.user) {
       flushOfflineQueue().then(() => {
-        fetchAllCards({ preservePosition: true, skipFlush: true });
+        fetchAllData({ preservePosition: true, skipFlush: true });
       });
     }
   });
@@ -1737,7 +3159,7 @@ document.addEventListener("DOMContentLoaded", () => {
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible" && state.user && navigator.onLine) {
       flushOfflineQueue().then(() => {
-        fetchAllCards({ preservePosition: true, skipFlush: true });
+        fetchAllData({ preservePosition: true, skipFlush: true });
       });
     }
   });
