@@ -1,4 +1,4 @@
-const CACHE_NAME = "ankivocab-shell-v2";
+const CACHE_NAME = "ankivocab-shell-v3";
 const APP_SHELL_URLS = [
   "./",
   "./index.html",
@@ -18,7 +18,15 @@ self.addEventListener("install", (event) => {
   event.waitUntil(
     (async () => {
       const cache = await caches.open(CACHE_NAME);
-      await cache.addAll(APP_SHELL_URLS);
+      await Promise.all(
+        APP_SHELL_URLS.map(async (url) => {
+          const req = new Request(url, { cache: "no-cache" });
+          const res = await fetch(req);
+          if (res && res.ok) {
+            await cache.put(url, res);
+          }
+        })
+      );
       try {
         const res = await fetch(SUPABASE_CDN_URL, { mode: "cors" });
         if (res.ok) {
@@ -61,7 +69,7 @@ self.addEventListener("fetch", (event) => {
       (async () => {
         const cache = await caches.open(CACHE_NAME);
         try {
-          const networkRes = await fetch(request);
+          const networkRes = await fetch(request, { cache: "no-cache" });
           if (networkRes && networkRes.ok) {
             cache.put(request, networkRes.clone());
           }

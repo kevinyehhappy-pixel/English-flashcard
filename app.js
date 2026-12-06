@@ -2,9 +2,22 @@
 document.addEventListener("DOMContentLoaded", () => {
   // --- Register Service Worker (PWA Offline Shell) ---
   if ("serviceWorker" in navigator) {
-    navigator.serviceWorker.register("./sw.js").catch((err) => {
-      console.warn("Service Worker registration failed:", err);
+    const hadController = Boolean(navigator.serviceWorker.controller);
+    let refreshing = false;
+    navigator.serviceWorker.addEventListener("controllerchange", () => {
+      if (hadController && !refreshing) {
+        refreshing = true;
+        window.location.reload();
+      }
     });
+    navigator.serviceWorker
+      .register("./sw.js", { updateViaCache: "none" })
+      .then((reg) => {
+        reg.update().catch(() => {});
+      })
+      .catch((err) => {
+        console.warn("Service Worker registration failed:", err);
+      });
   }
 
   // --- Configuration & Supabase Init ---
@@ -56,7 +69,7 @@ document.addEventListener("DOMContentLoaded", () => {
   const authFeedback = document.getElementById("authFeedback");
   const btnAuthSubmit = document.getElementById("btnAuthSubmit");
   const btnSignOut = document.getElementById("btnSignOut");
-  const userEmailDisplay = document.getElementById("userEmailDisplay");
+  const userNameDisplay = document.getElementById("userNameDisplay");
   const syncStatusBadge = document.getElementById("syncStatusBadge");
 
   // --- Main App DOM Elements ---
@@ -393,6 +406,16 @@ document.addEventListener("DOMContentLoaded", () => {
     if (lower.includes("email not confirmed")) {
       return "此帳號尚未完成驗證。使用「使用者名稱登入」時，請先到 Supabase 後台 Authentication → Providers → Email 關閉「Confirm email」。";
     }
+    if (
+      lower.includes("email logins are disabled") ||
+      lower.includes("email signups are disabled") ||
+      lower.includes("provider is not enabled")
+    ) {
+      return "Supabase 的「Email」提供者被關閉了！請到 Supabase 後台 Authentication → Providers → Email 將「Enable Email provider」保持開啟（ON），只關閉「Confirm email」（OFF）即可。";
+    }
+    if (lower.includes("rate limit")) {
+      return "請求過於頻繁，請稍候再試，並確認 Supabase 後台已關閉「Confirm email」。";
+    }
     return msg || "登入/註冊失敗，請檢查使用者名稱與密碼。";
   }
 
@@ -420,7 +443,7 @@ document.addEventListener("DOMContentLoaded", () => {
   function showMainApp(user) {
     state.user = user;
     saveLastUser(user);
-    userEmailDisplay.textContent = getDisplayUsername(user);
+    userNameDisplay.textContent = getDisplayUsername(user);
     authSection.classList.add("hidden");
     mainApp.classList.remove("hidden");
 
