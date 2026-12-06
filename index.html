@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AnkiVocab - Cloud-Synced Vocabulary Flashcards</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Noto+Sans+SC:wght@400;500;700&display=swap" rel="stylesheet">
+</head>
+<body>
+  <!-- Auth Screen (Shown when not signed in) -->
+  <div id="authSection" class="auth-screen">
+    <div class="auth-card">
+      <div class="auth-brand">
+        <div class="logo-icon">🎴</div>
+        <div>
+          <h1>AnkiVocab</h1>
+          <span class="subtitle">Cloud-Synced Flashcard Learning</span>
+        </div>
+      </div>
+
+      <div id="configWarning" class="auth-feedback error hidden">
+        尚未設定 Supabase 連線資訊！請編輯 <code>config.js</code> 並填入你的 <code>SUPABASE_URL</code> 與 <code>SUPABASE_ANON_KEY</code>。
+      </div>
+
+      <div class="auth-tabs">
+        <button id="tabSignIn" class="auth-tab-btn active" type="button">登入 (Sign In)</button>
+        <button id="tabSignUp" class="auth-tab-btn" type="button">註冊 (Sign Up)</button>
+      </div>
+
+      <form id="authForm" class="auth-form">
+        <div class="form-group">
+          <label for="authEmail">Email</label>
+          <input type="email" id="authEmail" class="form-input" placeholder="you@example.com" required autocomplete="email">
+        </div>
+        <div class="form-group">
+          <label for="authPassword">Password</label>
+          <input type="password" id="authPassword" class="form-input" placeholder="至少 6 個字元" minlength="6" required autocomplete="current-password">
+        </div>
+        <div id="authFeedback" class="auth-feedback hidden"></div>
+        <button type="submit" id="btnAuthSubmit" class="btn btn-primary btn-full">登入並同步字庫</button>
+      </form>
+
+      <p class="auth-note">在手機與電腦登入同一個帳號，即可自動同步所有單字與複習進度。</p>
+    </div>
+  </div>
+
+  <!-- Main Application (Shown after sign in) -->
+  <div id="mainApp" class="app-container hidden">
+    <!-- Navbar -->
+    <header class="navbar">
+      <div class="brand">
+        <div class="logo-icon">🎴</div>
+        <div class="brand-text">
+          <h1>AnkiVocab</h1>
+          <div class="brand-meta">
+            <span class="subtitle" id="userEmailDisplay">Cloud Sync</span>
+            <span class="sync-badge" id="syncStatusBadge" title="Cloud sync status">● Synced</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <button id="btnLoadSample" class="btn btn-outline" title="Load sample dataset">
+          <span>✨</span> Load Sample
+        </button>
+        <button id="btnOpenUpload" class="btn btn-primary">
+          <span>📥</span> Upload CSV
+        </button>
+        <button id="btnToggleList" class="btn btn-secondary">
+          <span>📋</span> Word List
+        </button>
+        <button id="btnSignOut" class="btn btn-ghost btn-sm" title="Sign out">
+          登出
+        </button>
+      </div>
+    </header>
+
+    <!-- Stats Bar -->
+    <section class="stats-card">
+      <div class="stats-row">
+        <div class="stat-item total">
+          <span class="stat-num" id="statTotal">0</span>
+          <span class="stat-label">Total Cards</span>
+        </div>
+        <div class="stat-divider"></div>
+        <div class="stat-item l1">
+          <span class="stat-num" id="statL1">0</span>
+          <span class="stat-label">🔴 Level 1: Unfamiliar</span>
+        </div>
+        <div class="stat-divider"></div>
+        <div class="stat-item l2">
+          <span class="stat-num" id="statL2">0</span>
+          <span class="stat-label">🟡 Level 2: Familiar</span>
+        </div>
+        <div class="stat-divider"></div>
+        <div class="stat-item l3">
+          <span class="stat-num" id="statL3">0</span>
+          <span class="stat-label">🟢 Level 3: Mastered</span>
+        </div>
+        <div class="stat-divider"></div>
+        <div class="stat-item progress-col">
+          <div class="progress-info">
+            <span class="stat-label">Mastery Rate</span>
+            <span class="progress-pct" id="statPct">0%</span>
+          </div>
+          <div class="progress-track">
+            <div class="progress-bar" id="masteryProgressBar"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Deck Filter Tabs -->
+    <section class="filter-bar">
+      <div class="tabs">
+        <button class="tab-btn active" data-level="all">All Cards (<span id="tabCountAll">0</span>)</button>
+        <button class="tab-btn" data-level="1">🔴 Unfamiliar (<span id="tabCount1">0</span>)</button>
+        <button class="tab-btn" data-level="2">🟡 Familiar (<span id="tabCount2">0</span>)</button>
+        <button class="tab-btn" data-level="3">🟢 Mastered (<span id="tabCount3">0</span>)</button>
+      </div>
+      <div class="filter-controls">
+        <button id="btnShuffle" class="btn btn-sm btn-ghost" title="Shuffle current deck">
+          🔀 Shuffle
+        </button>
+        <span class="deck-counter" id="cardCounter">Card 0 / 0</span>
+      </div>
+    </section>
+
+    <!-- Flashcard Arena -->
+    <main class="flashcard-section">
+      <!-- Empty State -->
+      <div id="emptyState" class="empty-state hidden">
+        <div class="empty-icon">📭</div>
+        <h2>No Cards Found in this Filter</h2>
+        <p>Upload a .csv file or switch tabs to review your words.</p>
+        <div class="empty-actions">
+          <button class="btn btn-primary" onclick="document.getElementById('btnOpenUpload').click()">Upload CSV File</button>
+          <button class="btn btn-outline" onclick="document.getElementById('btnLoadSample').click()">Load Sample Deck</button>
+        </div>
+      </div>
+
+      <!-- Active Card Stage -->
+      <div id="cardStage" class="card-stage">
+        <div class="flip-container" id="flipContainer">
+          <div class="flipper" id="flipper">
+            <!-- Front of Card (English) -->
+            <div class="card-face card-front">
+              <div class="card-top-meta">
+                <span class="level-pill" id="cardLevelPillFront">Level 1</span>
+                <button class="speaker-btn" id="btnAudioFront" title="Listen pronunciation">🔊</button>
+              </div>
+              <div class="card-center">
+                <div class="vocab-word" id="frontEnglish">Loading...</div>
+                <div class="vocab-hint">Tap card or press <kbd>Space</kbd> to reveal translation</div>
+              </div>
+              <div class="card-footer-meta">
+                <span>English Vocabulary</span>
+              </div>
+            </div>
+
+            <!-- Back of Card (Chinese) -->
+            <div class="card-face card-back">
+              <div class="card-top-meta">
+                <span class="level-pill" id="cardLevelPillBack">Level 1</span>
+                <button class="speaker-btn" id="btnAudioBack" title="Listen pronunciation">🔊</button>
+              </div>
+              <div class="card-center">
+                <div class="back-english" id="backEnglish">Word</div>
+                <div class="divider"></div>
+                <div class="vocab-chinese" id="backChinese">中文释义</div>
+              </div>
+              <div class="card-footer-meta">
+                <span id="reviewCountBadge">Reviewed 0 times</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Rating & Action Bar -->
+        <div class="action-dock">
+          <!-- State: Before flip -->
+          <div id="dockBeforeFlip" class="dock-actions">
+            <button id="btnPrevCard" class="btn btn-nav" title="Previous card">← Prev</button>
+            <button id="btnShowAnswer" class="btn btn-large btn-reveal">
+              <span>Show Answer</span> <kbd>Space</kbd>
+            </button>
+            <button id="btnNextCard" class="btn btn-nav" title="Next card">Next →</button>
+          </div>
+
+          <!-- State: After flip (3 Levels of Buttons) -->
+          <div id="dockAfterFlip" class="dock-ratings hidden">
+            <div class="rating-prompt">How well did you memorize this word?</div>
+            <div class="rating-buttons">
+              <button class="btn-rate rate-level-1" id="btnRate1" data-level="1">
+                <span class="rate-badge">1</span>
+                <div class="rate-text">
+                  <strong>Unfamiliar (不熟悉)</strong>
+                  <small>Need more practice</small>
+                </div>
+              </button>
+
+              <button class="btn-rate rate-level-2" id="btnRate2" data-level="2">
+                <span class="rate-badge">2</span>
+                <div class="rate-text">
+                  <strong>Familiar (已熟悉)</strong>
+                  <small>Recalled with effort</small>
+                </div>
+              </button>
+
+              <button class="btn-rate rate-level-3" id="btnRate3" data-level="3">
+                <span class="rate-badge">3</span>
+                <div class="rate-text">
+                  <strong>Mastered (已掌握)</strong>
+                  <small>Instant recall</small>
+                </div>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <!-- Word List View Modal / Section -->
+    <div id="wordListModal" class="modal-backdrop hidden">
+      <div class="modal-box modal-wide">
+        <div class="modal-header">
+          <h2>Vocabulary Deck List</h2>
+          <button class="close-btn" id="btnCloseList">&times;</button>
+        </div>
+        <div class="modal-body">
+          <div class="table-search-bar">
+            <input type="text" id="searchInput" placeholder="Search English or Chinese..." class="input-search">
+            <span id="tableTotalCount" class="badge">0 cards</span>
+          </div>
+          <div class="table-container">
+            <table class="vocab-table">
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>English Vocabulary</th>
+                  <th>Chinese Translation</th>
+                  <th>Memory Level</th>
+                  <th>Reviews</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody id="vocabTableBody">
+                <!-- Dynamically filled -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Upload CSV Modal -->
+    <div id="uploadModal" class="modal-backdrop hidden">
+      <div class="modal-box">
+        <div class="modal-header">
+          <h2>Upload Vocabulary CSV</h2>
+          <button class="close-btn" id="btnCloseUpload">&times;</button>
+        </div>
+        <div class="modal-body">
+          <div class="upload-dropzone" id="dropzone">
+            <input type="file" id="fileInput" accept=".csv" class="file-input-hidden">
+            <div class="drop-icon">📁</div>
+            <p class="drop-text"><strong>Click to browse</strong> or drag and drop your .csv file here</p>
+            <span class="drop-hint">Format required: <code>english_vocabs, chinese_translation</code></span>
+          </div>
+
+          <div class="csv-format-guide">
+            <h4>Expected CSV Structure:</h4>
+            <pre><code>english_vocabs,chinese_translation
+ephemeral,短暂的；转瞬即逝的
+ubiquitous,无处不在的
+meticulous,一丝不苟的</code></pre>
+          </div>
+
+          <div id="uploadFeedback" class="upload-feedback hidden"></div>
+        </div>
+        <div class="modal-footer">
+          <a href="./sample.csv" download="sample_vocabs.csv" class="btn btn-ghost">Download Sample .csv</a>
+          <button class="btn btn-secondary" id="btnCancelUpload">Cancel</button>
+          <button class="btn btn-primary" id="btnSubmitUpload" disabled>Start Import</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Keyboard Shortcuts Guide -->
+    <footer class="app-footer">
+      <span>Keyboard Shortcuts: <kbd>Space</kbd> Flip / Reveal &bull; <kbd>1</kbd> Unfamiliar &bull; <kbd>2</kbd> Familiar &bull; <kbd>3</kbd> Mastered &bull; <kbd>→</kbd> Next &bull; <kbd>←</kbd> Prev</span>
+    </footer>
+  </div>
+
+  <!-- Supabase JS SDK (v2) -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
