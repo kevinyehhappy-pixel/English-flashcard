@@ -20,7 +20,8 @@ document.addEventListener("DOMContentLoaded", () => {
       ? window.supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY)
       : null;
 
-  // --- Storage Keys ---
+  // --- Storage Keys & Auth Domain ---
+  const USERNAME_DOMAIN = "ankivocab.app";
   const LAST_USER_KEY = "ankivocab_last_user";
   const cardsCacheKey = (uid) => `ankivocab_cards_${uid}`;
   const queueKey = (uid) => `ankivocab_queue_${uid}`;
@@ -50,7 +51,7 @@ document.addEventListener("DOMContentLoaded", () => {
   const tabSignIn = document.getElementById("tabSignIn");
   const tabSignUp = document.getElementById("tabSignUp");
   const authForm = document.getElementById("authForm");
-  const authEmail = document.getElementById("authEmail");
+  const authUsername = document.getElementById("authUsername");
   const authPassword = document.getElementById("authPassword");
   const authFeedback = document.getElementById("authFeedback");
   const btnAuthSubmit = document.getElementById("btnAuthSubmit");
@@ -153,7 +154,14 @@ document.addEventListener("DOMContentLoaded", () => {
 
   function saveLastUser(user) {
     if (!user) return;
-    localStorage.setItem(LAST_USER_KEY, JSON.stringify({ id: user.id, email: user.email || "" }));
+    localStorage.setItem(
+      LAST_USER_KEY,
+      JSON.stringify({
+        id: user.id,
+        email: user.email || "",
+        username: getDisplayUsername(user)
+      })
+    );
   }
 
   function clearLastUser() {
@@ -347,6 +355,47 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   // --- Auth UI Helpers ---
+  function usernameToInternalEmail(rawInput) {
+    const trimmed = String(rawInput || "").trim();
+    if (trimmed.includes("@")) {
+      return trimmed.toLowerCase();
+    }
+    if (!/^[a-zA-Z0-9._-]{2,30}$/.test(trimmed)) {
+      throw new Error("使用者名稱請輸入 2–30 個英文字母、數字、點(.)、底線(_)或連字號(-)。");
+    }
+    return `${trimmed.toLowerCase()}@${USERNAME_DOMAIN}`;
+  }
+
+  function getDisplayUsername(user) {
+    if (!user) return "Cloud Sync";
+    if (user.user_metadata && user.user_metadata.username) {
+      return user.user_metadata.username;
+    }
+    if (user.username) {
+      return user.username;
+    }
+    if (user.email) {
+      const suffix = `@${USERNAME_DOMAIN}`;
+      return user.email.endsWith(suffix) ? user.email.slice(0, -suffix.length) : user.email;
+    }
+    return "Cloud Sync";
+  }
+
+  function formatAuthError(err) {
+    const msg = String(err && err.message ? err.message : "");
+    const lower = msg.toLowerCase();
+    if (lower.includes("invalid login credentials")) {
+      return "使用者名稱或密碼錯誤。";
+    }
+    if (lower.includes("user already registered")) {
+      return "此使用者名稱已被註冊，請改用登入或換一個名稱。";
+    }
+    if (lower.includes("email not confirmed")) {
+      return "此帳號尚未完成驗證。使用「使用者名稱登入」時，請先到 Supabase 後台 Authentication → Providers → Email 關閉「Confirm email」。";
+    }
+    return msg || "登入/註冊失敗，請檢查使用者名稱與密碼。";
+  }
+
   function setAuthMode(mode) {
     state.authMode = mode;
     tabSignIn.classList.toggle("active", mode === "signin");
@@ -371,7 +420,7 @@ document.addEventListener("DOMContentLoaded", () => {
   function showMainApp(user) {
     state.user = user;
     saveLastUser(user);
-    userEmailDisplay.textContent = user.email || "Cloud Sync";
+    userEmailDisplay.textContent = getDisplayUsername(user);
     authSection.classList.add("hidden");
     mainApp.classList.remove("hidden");
 
@@ -1404,25 +1453,38 @@ document.addEventListener("DOMContentLoaded", () => {
     e.preventDefault();
     if (!supabaseClient) return;
 
-    const email = authEmail.value.trim();
+    const rawUsername = authUsername.value.trim();
     const password = authPassword.value;
     btnAuthSubmit.disabled = true;
     authFeedback.classList.add("hidden");
 
     try {
+      const internalEmail = usernameToInternalEmail(rawUsername);
+
       if (state.authMode === "signin") {
-        const { error } = await supabaseClient.auth.signInWithPassword({ email, password });
+        const { error } = await supabaseClient.auth.signInWithPassword({
+          email: internalEmail,
+          password
+        });
         if (error) throw error;
       } else {
-        const { data, error } = await supabaseClient.auth.signUp({ email, password });
+        const { data, error } = await supabaseClient.auth.signUp({
+          email: internalEmail,
+          password,
+          options: {
+            data: { username: rawUsername }
+          }
+        });
         if (error) throw error;
         if (data.user && !data.session) {
-          showAuthFeedback("註冊成功！請前往你的信箱點擊驗證連結後再登入。", true);
+          showAuthFeedback(
+            "註冊成功但無法直接登入：請到 Supabase 後台 Authentication → Providers → Email 關閉「Confirm email」，並刪除未驗證帳號後再重新註冊。"
+          );
           setAuthMode("signin");
         }
       }
     } catch (err) {
-      showAuthFeedback(err.message || "登入/註冊失敗，請檢查帳號密碼。");
+      showAuthFeedback(formatAuthError(err));
     } finally {
       btnAuthSubmit.disabled = false;
     }

@@ -39,11 +39,11 @@
 
       <form id="authForm" class="auth-form">
         <div class="form-group">
-          <label for="authEmail">Email</label>
-          <input type="email" id="authEmail" class="form-input" placeholder="you@example.com" required autocomplete="email">
+          <label for="authUsername">使用者名稱 (Username)</label>
+          <input type="text" id="authUsername" class="form-input" placeholder="例如：kevin（英文、數字、_ 或 -）" minlength="2" maxlength="30" required autocomplete="username" autocapitalize="none" spellcheck="false">
         </div>
         <div class="form-group">
-          <label for="authPassword">Password</label>
+          <label for="authPassword">密碼 (Password)</label>
           <input type="password" id="authPassword" class="form-input" placeholder="至少 6 個字元" minlength="6" required autocomplete="current-password">
         </div>
         <div id="authFeedback" class="auth-feedback hidden"></div>

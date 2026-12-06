@@ -21,7 +21,7 @@ An Anki-inspired vocabulary learning PWA hosted on **GitHub Pages** and backed b
      SUPABASE_ANON_KEY: "your-anon-public-key"
    };
    ```
-5. *(Optional)* In Supabase **Authentication → Providers → Email**, if you don't want to verify emails when registering on your own app, you can turn off **Confirm email**.
+5. **Required for Username Login**: Go to Supabase **Authentication → Providers → Email** and turn **OFF** **Confirm email**, so username-only sign-ups log in immediately without an email inbox.
 
 ### Step 2: Publish on GitHub Pages
 
