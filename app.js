@@ -35,6 +35,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
   // --- Storage Keys & Auth Domain ---
   const USERNAME_DOMAIN = "ankivocab.app";
+  const THEME_KEY = "ankivocab_theme";
   const LAST_USER_KEY = "ankivocab_last_user";
   const cardsCacheKey = (uid) => `ankivocab_cards_${uid}`;
   const foldersCacheKey = (uid) => `ankivocab_folders_${uid}`;
@@ -85,6 +86,11 @@ document.addEventListener("DOMContentLoaded", () => {
   const btnSignOut = document.getElementById("btnSignOut");
   const userNameDisplay = document.getElementById("userNameDisplay");
   const syncStatusBadge = document.getElementById("syncStatusBadge");
+  const metaThemeColor = document.getElementById("metaThemeColor");
+  const btnThemeToggleAuth = document.getElementById("btnThemeToggleAuth");
+  const btnThemeToggle = document.getElementById("btnThemeToggle");
+  const btnMoreMenu = document.getElementById("btnMoreMenu");
+  const moreMenuDropdown = document.getElementById("moreMenuDropdown");
 
   // --- Exam Scope & Main App DOM Elements ---
   const examScopeBar = document.getElementById("examScopeBar");
@@ -127,10 +133,7 @@ document.addEventListener("DOMContentLoaded", () => {
   const btnAudioFront = document.getElementById("btnAudioFront");
   const btnAudioBack = document.getElementById("btnAudioBack");
 
-  const statTotal = document.getElementById("statTotal");
-  const statL1 = document.getElementById("statL1");
-  const statL2 = document.getElementById("statL2");
-  const statL3 = document.getElementById("statL3");
+  const masterySummaryText = document.getElementById("masterySummaryText");
   const statPct = document.getElementById("statPct");
   const masteryProgressBar = document.getElementById("masteryProgressBar");
 
@@ -147,6 +150,7 @@ document.addEventListener("DOMContentLoaded", () => {
   const btnCancelUpload = document.getElementById("btnCancelUpload");
   const dropzone = document.getElementById("dropzone");
   const fileInput = document.getElementById("fileInput");
+  const btnQuickNewFolderInUpload = document.getElementById("btnQuickNewFolderInUpload");
   const uploadTargetFolders = document.getElementById("uploadTargetFolders");
   const btnSubmitUpload = document.getElementById("btnSubmitUpload");
   const uploadFeedback = document.getElementById("uploadFeedback");
@@ -156,6 +160,9 @@ document.addEventListener("DOMContentLoaded", () => {
   const wordListModal = document.getElementById("wordListModal");
   const btnToggleList = document.getElementById("btnToggleList");
   const btnCloseList = document.getElementById("btnCloseList");
+  const btnToggleFolderDrawer = document.getElementById("btnToggleFolderDrawer");
+  const drawerToggleLabel = document.getElementById("drawerToggleLabel");
+  const folderSidebar = document.getElementById("folderSidebar");
   const btnNewRootFolder = document.getElementById("btnNewRootFolder");
   const folderExamSummary = document.getElementById("folderExamSummary");
   const btnExamSelectAll = document.getElementById("btnExamSelectAll");
@@ -332,22 +339,91 @@ document.addEventListener("DOMContentLoaded", () => {
 
     if (!navigator.onLine) {
       syncStatusBadge.classList.add("offline");
-      syncStatusBadge.textContent = pending > 0 ? `● Offline (${pending} pending)` : "● Offline";
+      syncStatusBadge.textContent = pending > 0 ? `● 離線中 (${pending} 筆待同步)` : "● 離線中";
       return;
     }
 
     if (state.syncState === "syncing" || state.isFlushingQueue) {
       syncStatusBadge.classList.add("syncing");
-      syncStatusBadge.textContent = pending > 0 ? `● Syncing (${pending})...` : "● Syncing...";
+      syncStatusBadge.textContent = pending > 0 ? `● 同步中 (${pending})...` : "● 同步中...";
     } else if (state.syncState === "error") {
       syncStatusBadge.classList.add("error");
-      syncStatusBadge.textContent = pending > 0 ? `● Retry (${pending})` : "● Sync Error";
+      syncStatusBadge.textContent = pending > 0 ? `● 重試 (${pending})` : "● 同步異常";
     } else if (pending > 0) {
       syncStatusBadge.classList.add("syncing");
-      syncStatusBadge.textContent = `● Pending (${pending})`;
+      syncStatusBadge.textContent = `● 待同步 (${pending})`;
     } else {
-      syncStatusBadge.textContent = "● Synced";
+      syncStatusBadge.textContent = "● 已同步";
     }
+  }
+
+  // --- Theme & Modal Helpers ---
+  const SUN_SVG = `<circle cx="12" cy="12" r="4"></circle><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>`;
+  const MOON_SVG = `<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>`;
+  const EDIT_SVG = `<svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>`;
+  const TRASH_SVG = `<svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>`;
+
+  function applyTheme(theme, persist = false) {
+    const resolved = theme === "light" ? "light" : "dark";
+    document.documentElement.dataset.theme = resolved;
+    if (metaThemeColor) {
+      metaThemeColor.setAttribute("content", resolved === "light" ? "#ffeee2" : "#11151c");
+    }
+    const nextTitle = resolved === "light" ? "切換為深色模式" : "切換為淺色模式";
+    const iconHtml = resolved === "light" ? MOON_SVG : SUN_SVG;
+    [btnThemeToggle, btnThemeToggleAuth].forEach((btn) => {
+      if (!btn) return;
+      btn.title = nextTitle;
+      btn.setAttribute("aria-label", nextTitle);
+      const svg = btn.querySelector("svg");
+      if (svg) svg.innerHTML = iconHtml;
+    });
+    if (persist) {
+      try {
+        localStorage.setItem(THEME_KEY, resolved);
+      } catch (_) {}
+    }
+  }
+
+  function initTheme() {
+    let saved = null;
+    try {
+      saved = localStorage.getItem(THEME_KEY);
+    } catch (_) {}
+    const prefersDark =
+      window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+    applyTheme(saved === "light" || saved === "dark" ? saved : prefersDark ? "dark" : "light");
+
+    if (window.matchMedia) {
+      const mq = window.matchMedia("(prefers-color-scheme: dark)");
+      mq.addEventListener("change", (e) => {
+        let userSaved = null;
+        try {
+          userSaved = localStorage.getItem(THEME_KEY);
+        } catch (_) {}
+        if (!userSaved) {
+          applyTheme(e.matches ? "dark" : "light");
+        }
+      });
+    }
+  }
+
+  function syncModalBodyLock() {
+    const anyOpen =
+      !wordListModal.classList.contains("hidden") ||
+      !uploadModal.classList.contains("hidden") ||
+      !wordFormModal.classList.contains("hidden");
+    document.body.classList.toggle("modal-open", anyOpen);
+  }
+
+  function closeMoreMenu() {
+    moreMenuDropdown.classList.add("hidden");
+    btnMoreMenu.setAttribute("aria-expanded", "false");
+  }
+
+  function setFolderDrawerOpen(isOpen) {
+    folderSidebar.classList.toggle("open", isOpen);
+    btnToggleFolderDrawer.setAttribute("aria-expanded", String(isOpen));
   }
 
   function enqueueOp(op) {
@@ -1570,7 +1646,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const numericId = Number(cardId);
     const targetCard = state.allCards.find((c) => Number(c.id) === numericId);
     if (!targetCard) return;
-    if (!confirm(`Are you sure you want to delete "${targetCard.english}"?`)) return;
+    if (!confirm(`確定要刪除「${targetCard.english}」嗎？`)) return;
 
     state.allCards = state.allCards.filter((c) => Number(c.id) !== numericId);
     state.cardFolders = state.cardFolders.filter((l) => Number(l.card_id) !== numericId);
@@ -1613,7 +1689,7 @@ document.addEventListener("DOMContentLoaded", () => {
     container.innerHTML = "";
 
     if (flat.length === 0) {
-      container.innerHTML = `<span class="folder-checklist-empty">尚未建立任何資料夾（可先在 Word List 建立，或點右側「+ 新資料夾」）</span>`;
+      container.innerHTML = `<span class="folder-checklist-empty">尚未建立任何資料夾（請點上方「+ 新資料夾」建立）</span>`;
       return;
     }
 
@@ -1629,7 +1705,7 @@ document.addEventListener("DOMContentLoaded", () => {
       cb.checked = selectedIdsSet.has(fid);
 
       const textSpan = document.createElement("span");
-      textSpan.textContent = `📁 ${folder.name}`;
+      textSpan.textContent = folder.name;
 
       label.appendChild(cb);
       label.appendChild(textSpan);
@@ -1645,12 +1721,12 @@ document.addEventListener("DOMContentLoaded", () => {
 
   // --- Add / Edit Word Modal ---
   function openAddWordModal() {
-    wordFormTitle.textContent = "Add New Word";
+    wordFormTitle.textContent = "新增單字";
     editCardId.value = "";
     inputWordEnglish.value = "";
     inputWordChinese.value = "";
     inputWordLevel.value = "1";
-    btnSubmitWordForm.textContent = "Save Word";
+    btnSubmitWordForm.textContent = "儲存單字";
     wordFormFeedback.classList.add("hidden");
 
     const preselected = new Set();
@@ -1660,26 +1736,29 @@ document.addEventListener("DOMContentLoaded", () => {
     renderFolderChecklist(wordFormFolders, preselected);
 
     wordFormModal.classList.remove("hidden");
+    syncModalBodyLock();
     setTimeout(() => inputWordEnglish.focus(), 30);
   }
 
   function openEditWordModal(card) {
-    wordFormTitle.textContent = "Edit Word";
+    wordFormTitle.textContent = "編輯單字";
     editCardId.value = String(card.id);
     inputWordEnglish.value = card.english;
     inputWordChinese.value = card.chinese;
     inputWordLevel.value = String(card.level || 1);
-    btnSubmitWordForm.textContent = "Update Word";
+    btnSubmitWordForm.textContent = "更新單字";
     wordFormFeedback.classList.add("hidden");
 
     renderFolderChecklist(wordFormFolders, getCardFolderIdSet(card.id));
 
     wordFormModal.classList.remove("hidden");
+    syncModalBodyLock();
     setTimeout(() => inputWordEnglish.focus(), 30);
   }
 
   function closeWordFormModal() {
     wordFormModal.classList.add("hidden");
+    syncModalBodyLock();
   }
 
   function showWordFormFeedback(msg, isSuccess = false) {
@@ -1699,7 +1778,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const selectedFolderIds = getCheckedFolderIds(wordFormFolders);
 
     if (!english || !chinese) {
-      showWordFormFeedback("Please fill in both English word and Chinese translation.");
+      showWordFormFeedback("請同時填寫英文單字與中文釋義。");
       return;
     }
 
@@ -1718,7 +1797,7 @@ document.addEventListener("DOMContentLoaded", () => {
           (c) => Number(c.id) !== numericId && c.english.toLowerCase() === english.toLowerCase()
         );
         if (duplicate) {
-          throw new Error(`"${duplicate.english}" already exists in your deck.`);
+          throw new Error(`字庫中已存在「${duplicate.english}」。`);
         }
 
         const oldEnglish = target.english;
@@ -1830,7 +1909,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
       closeWordFormModal();
     } catch (err) {
-      showWordFormFeedback(err.message || "Failed to save word.");
+      showWordFormFeedback(err.message || "儲存單字失敗。");
     } finally {
       btnSubmitWordForm.disabled = false;
     }
@@ -2185,10 +2264,7 @@ document.addEventListener("DOMContentLoaded", () => {
   // --- Rendering UI ---
   function renderStats() {
     const s = state.stats;
-    statTotal.textContent = s.total;
-    statL1.textContent = s.level1;
-    statL2.textContent = s.level2;
-    statL3.textContent = s.level3;
+    masterySummaryText.textContent = `已掌握 ${s.level3} / ${s.total}`;
     statPct.textContent = `${s.mastered_percentage}%`;
     masteryProgressBar.style.width = `${s.mastered_percentage}%`;
 
@@ -2201,12 +2277,12 @@ document.addEventListener("DOMContentLoaded", () => {
   function getLevelMeta(level) {
     switch (Number(level)) {
       case 2:
-        return { text: "Level 2: Familiar", className: "level-2" };
+        return { text: "已熟悉", className: "level-2" };
       case 3:
-        return { text: "Level 3: Mastered", className: "level-3" };
+        return { text: "已掌握", className: "level-3" };
       case 1:
       default:
-        return { text: "Level 1: Unfamiliar", className: "level-1" };
+        return { text: "不熟悉", className: "level-1" };
     }
   }
 
@@ -2214,7 +2290,7 @@ document.addEventListener("DOMContentLoaded", () => {
     if (state.cards.length === 0) {
       emptyState.classList.remove("hidden");
       cardStage.classList.add("hidden");
-      cardCounter.textContent = "Card 0 / 0";
+      cardCounter.textContent = "第 0 / 0 張";
 
       const isCustomEmpty =
         state.examScope.mode === "custom" &&
@@ -2223,11 +2299,11 @@ document.addEventListener("DOMContentLoaded", () => {
 
       if (isCustomEmpty) {
         emptyTitle.textContent = "目前考試範圍內沒有單字";
-        emptyDesc.textContent = "請點上方「選擇考試資料夾」勾選有單字的資料夾，或重設為全部單字。";
+        emptyDesc.textContent = "請點上方「選擇資料夾」勾選有單字的資料夾，或重設為全部單字。";
         btnEmptyResetScope.classList.remove("hidden");
       } else {
-        emptyTitle.textContent = "No Cards Found in this Filter";
-        emptyDesc.textContent = "Upload a .csv file or switch tabs to review your words.";
+        emptyTitle.textContent = "這個分類目前沒有單字";
+        emptyDesc.textContent = "你可以新增單字、匯入 CSV 檔案，或載入範例字庫開始練習。";
         btnEmptyResetScope.classList.add("hidden");
       }
       return;
@@ -2256,9 +2332,9 @@ document.addEventListener("DOMContentLoaded", () => {
     backChinese.textContent = card.chinese;
     cardLevelPillBack.textContent = meta.text;
     cardLevelPillBack.className = `level-pill ${meta.className}`;
-    reviewCountBadge.textContent = `Reviewed ${card.review_count || 0} times`;
+    reviewCountBadge.textContent = `已複習 ${card.review_count || 0} 次`;
 
-    cardCounter.textContent = `Card ${state.currentIndex + 1} / ${state.cards.length}`;
+    cardCounter.textContent = `第 ${state.currentIndex + 1} / ${state.cards.length} 張`;
   }
 
   function setFlipped(flipped) {
@@ -2315,6 +2391,9 @@ document.addEventListener("DOMContentLoaded", () => {
   function selectBrowseFolder(target) {
     state.activeBrowseFolder = target;
     state.selectedWordIds.clear();
+    if (window.innerWidth <= 768) {
+      setFolderDrawerOpen(false);
+    }
     renderFolderTree();
     renderWordList(searchInput.value);
   }
@@ -2330,17 +2409,21 @@ document.addEventListener("DOMContentLoaded", () => {
       state.examScope.mode === "all" || Boolean(state.examScope.includeUncategorized);
 
     if (state.activeBrowseFolder === "all") {
-      activeFolderTitle.textContent = "📚 全部單字";
+      activeFolderTitle.textContent = "全部單字";
+      drawerToggleLabel.textContent = "全部單字";
     } else if (state.activeBrowseFolder === "uncategorized") {
-      activeFolderTitle.textContent = "📂 未分類";
+      activeFolderTitle.textContent = "未分類";
+      drawerToggleLabel.textContent = "未分類";
     } else {
       const f = getFolderById(state.activeBrowseFolder);
-      activeFolderTitle.textContent = f ? `📁 ${getFolderFullPath(f.id)}` : "📚 全部單字";
+      const label = f ? getFolderFullPath(f.id) : "全部單字";
+      activeFolderTitle.textContent = label;
+      drawerToggleLabel.textContent = f ? f.name : "全部單字";
     }
 
     folderTreeList.innerHTML = "";
     if (state.folders.length === 0) {
-      folderTreeList.innerHTML = `<div class="folder-tree-empty">尚無資料夾<br>點上方「+ 新增資料夾」建立課本或單字書分類</div>`;
+      folderTreeList.innerHTML = `<div class="folder-tree-empty">尚未建立資料夾<br>點上方「+ 新增資料夾」建立分類</div>`;
       return;
     }
 
@@ -2397,7 +2480,7 @@ document.addEventListener("DOMContentLoaded", () => {
       const selBtn = document.createElement("button");
       selBtn.type = "button";
       selBtn.className = "folder-select-btn";
-      selBtn.innerHTML = `<span class="folder-name">📁 ${escapeHtml(folder.name)}</span><span class="folder-count">${getFolderCardCount(fid)}</span>`;
+      selBtn.innerHTML = `<span class="folder-name">${escapeHtml(folder.name)}</span><span class="folder-count">${getFolderCardCount(fid)}</span>`;
       selBtn.addEventListener("click", () => selectBrowseFolder(fid));
       row.appendChild(selBtn);
 
@@ -2428,7 +2511,7 @@ document.addEventListener("DOMContentLoaded", () => {
       btnRename.type = "button";
       btnRename.className = "folder-act-btn";
       btnRename.title = "重新命名";
-      btnRename.textContent = "✏️";
+      btnRename.innerHTML = EDIT_SVG;
       btnRename.addEventListener("click", (e) => {
         e.stopPropagation();
         const nextName = prompt("輸入新的資料夾名稱：", folder.name);
@@ -2441,7 +2524,7 @@ document.addEventListener("DOMContentLoaded", () => {
       btnDel.type = "button";
       btnDel.className = "folder-act-btn del";
       btnDel.title = "刪除資料夾";
-      btnDel.textContent = "🗑️";
+      btnDel.innerHTML = TRASH_SVG;
       btnDel.addEventListener("click", (e) => {
         e.stopPropagation();
         deleteFolder(fid);
@@ -2548,12 +2631,12 @@ document.addEventListener("DOMContentLoaded", () => {
         )
       : baseList;
 
-    tableTotalCount.textContent = `${list.length} cards`;
+    tableTotalCount.textContent = `共 ${list.length} 個`;
     updateBatchBarUI(list);
     vocabTableBody.innerHTML = "";
 
     if (list.length === 0) {
-      vocabTableBody.innerHTML = `<tr><td colspan="7" style="text-align:center; color:#94a3b8; padding:30px;">No matching vocabulary found.</td></tr>`;
+      vocabTableBody.innerHTML = `<tr><td colspan="7" style="text-align:center; padding:28px; color:var(--text-muted);">找不到符合條件的單字。</td></tr>`;
       return;
     }
 
@@ -2575,22 +2658,22 @@ document.addEventListener("DOMContentLoaded", () => {
       const tr = document.createElement("tr");
       tr.innerHTML = `
         <td class="col-check">
-          <input type="checkbox" class="word-row-cb" data-id="${c.id}" ${
+          <input type="checkbox" class="word-row-cb" aria-label="選取單字 ${escapeHtml(c.english)}" data-id="${c.id}" ${
         state.selectedWordIds.has(cid) ? "checked" : ""
       }>
         </td>
-        <td>${idx + 1}</td>
-        <td>
+        <td class="col-num">${idx + 1}</td>
+        <td class="col-word">
           <strong>${escapeHtml(c.english)}</strong>
           ${chipsHtml}
         </td>
-        <td>${escapeHtml(c.chinese)}</td>
-        <td><span class="level-pill ${meta.className}">${meta.text}</span></td>
-        <td>${c.review_count || 0}</td>
-        <td>
+        <td class="col-chinese">${escapeHtml(c.chinese)}</td>
+        <td class="col-level"><span class="level-pill ${meta.className}">${meta.text}</span></td>
+        <td class="col-reviews">${c.review_count || 0}</td>
+        <td class="col-actions">
           <div class="table-actions">
-            <button class="btn-edit" title="Edit word" data-id="${c.id}">✏️</button>
-            <button class="btn-del" title="Delete word" data-id="${c.id}">🗑️</button>
+            <button class="btn-edit" type="button" title="編輯單字" aria-label="編輯 ${escapeHtml(c.english)}" data-id="${c.id}">${EDIT_SVG}</button>
+            <button class="btn-del" type="button" title="刪除單字" aria-label="刪除 ${escapeHtml(c.english)}" data-id="${c.id}">${TRASH_SVG}</button>
           </div>
         </td>
       `;
@@ -2662,7 +2745,7 @@ document.addEventListener("DOMContentLoaded", () => {
         dir: "up",
         level: 2,
         cls: "swipe-up",
-        label: "🟡 已熟悉 Familiar",
+        label: "已熟悉",
         ratio,
         triggered: Math.abs(dy) >= yThreshold
       };
@@ -2674,7 +2757,7 @@ document.addEventListener("DOMContentLoaded", () => {
         dir: "left",
         level: 1,
         cls: "swipe-left",
-        label: "🔴 不熟悉 Unfamiliar",
+        label: "不熟悉",
         ratio,
         triggered: Math.abs(dx) >= xThreshold
       };
@@ -2686,7 +2769,7 @@ document.addEventListener("DOMContentLoaded", () => {
         dir: "right",
         level: 3,
         cls: "swipe-right",
-        label: "🟢 已掌握 Mastered",
+        label: "已掌握",
         ratio,
         triggered: dx >= xThreshold
       };
@@ -2842,6 +2925,7 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   btnSignOut.addEventListener("click", async () => {
+    closeMoreMenu();
     clearLastUser();
     if (supabaseClient) {
       try {
@@ -2896,18 +2980,62 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   });
 
+  // --- Theme & Overflow Menu Listeners ---
+  const handleToggleTheme = () => {
+    const current = document.documentElement.dataset.theme === "light" ? "light" : "dark";
+    applyTheme(current === "light" ? "dark" : "light", true);
+  };
+  btnThemeToggle.addEventListener("click", handleToggleTheme);
+  btnThemeToggleAuth.addEventListener("click", handleToggleTheme);
+
+  btnMoreMenu.addEventListener("click", (e) => {
+    e.stopPropagation();
+    const isHidden = moreMenuDropdown.classList.contains("hidden");
+    moreMenuDropdown.classList.toggle("hidden", !isHidden);
+    btnMoreMenu.setAttribute("aria-expanded", String(isHidden));
+  });
+
+  document.addEventListener("click", (e) => {
+    if (!moreMenuDropdown.classList.contains("hidden") && !e.target.closest(".more-menu-wrap")) {
+      closeMoreMenu();
+    }
+  });
+
   // Exam Scope Bar Controls
   btnResetExamScope.addEventListener("click", selectAllExamScope);
   btnEmptyResetScope.addEventListener("click", selectAllExamScope);
   btnOpenFolderPicker.addEventListener("click", () => {
     wordListModal.classList.remove("hidden");
     searchInput.value = "";
+    setFolderDrawerOpen(true);
     renderFolderTree();
     renderWordList();
+    syncModalBodyLock();
   });
 
-  // Keyboard Shortcuts
+  // Keyboard Shortcuts & Escape-to-Close Modals
   window.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      if (!moreMenuDropdown.classList.contains("hidden")) {
+        closeMoreMenu();
+        return;
+      }
+      if (!wordFormModal.classList.contains("hidden")) {
+        closeWordFormModal();
+        return;
+      }
+      if (!uploadModal.classList.contains("hidden")) {
+        uploadModal.classList.add("hidden");
+        syncModalBodyLock();
+        return;
+      }
+      if (!wordListModal.classList.contains("hidden")) {
+        wordListModal.classList.add("hidden");
+        syncModalBodyLock();
+        return;
+      }
+    }
+
     const tag = document.activeElement ? document.activeElement.tagName : "";
     if (
       mainApp.classList.contains("hidden") ||
@@ -2969,17 +3097,53 @@ document.addEventListener("DOMContentLoaded", () => {
     uploadFeedback.classList.add("hidden");
     uploadFeedback.textContent = "";
     btnSubmitUpload.disabled = true;
-    btnSubmitUpload.textContent = "Start Import";
+    btnSubmitUpload.textContent = "開始匯入";
     fileInput.value = "";
     state.selectedFile = null;
     dropzone.querySelector(".drop-text").innerHTML =
-      "<strong>Click to browse</strong> or drag and drop your .csv file here";
+      "<strong>點擊選擇檔案</strong> 或將 .csv 拖曳到此處";
     renderFolderChecklist(uploadTargetFolders, new Set());
     uploadModal.classList.remove("hidden");
+    syncModalBodyLock();
   });
 
-  btnCloseUpload.addEventListener("click", () => uploadModal.classList.add("hidden"));
-  btnCancelUpload.addEventListener("click", () => uploadModal.classList.add("hidden"));
+  btnQuickNewFolderInUpload.addEventListener("click", async () => {
+    const name = prompt("輸入新資料夾名稱（可輸入如 課本/Unit 1 建立多層）：");
+    if (!name || !name.trim()) return;
+    try {
+      const checkedBefore = new Set(getCheckedFolderIds(uploadTargetFolders));
+      const segments = name
+        .split(/[\/\\]+/)
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const newId = await ensureFolderPath(segments);
+      if (newId !== null) checkedBefore.add(newId);
+      renderFolderChecklist(uploadTargetFolders, checkedBefore);
+      if (!wordListModal.classList.contains("hidden")) {
+        renderFolderTree();
+      }
+    } catch (err) {
+      alert("建立資料夾失敗：" + err.message);
+    }
+  });
+
+  btnCloseUpload.addEventListener("click", () => {
+    uploadModal.classList.add("hidden");
+    syncModalBodyLock();
+  });
+  btnCancelUpload.addEventListener("click", () => {
+    uploadModal.classList.add("hidden");
+    syncModalBodyLock();
+  });
+
+  [wordListModal, uploadModal, wordFormModal].forEach((modal) => {
+    modal.addEventListener("click", (e) => {
+      if (e.target === modal) {
+        modal.classList.add("hidden");
+        syncModalBodyLock();
+      }
+    });
+  });
 
   dropzone.addEventListener("click", () => fileInput.click());
   dropzone.addEventListener("dragover", (e) => {
@@ -3003,11 +3167,11 @@ document.addEventListener("DOMContentLoaded", () => {
 
   function handleFileSelected(file) {
     if (!file.name.toLowerCase().endsWith(".csv")) {
-      showUploadFeedback("Please select a valid .csv file.", false);
+      showUploadFeedback("請選擇副檔名為 .csv 的檔案。", false);
       return;
     }
     state.selectedFile = file;
-    dropzone.querySelector(".drop-text").innerHTML = `Selected: <strong>${escapeHtml(file.name)}</strong> (${(
+    dropzone.querySelector(".drop-text").innerHTML = `已選擇：<strong>${escapeHtml(file.name)}</strong> (${(
       file.size / 1024
     ).toFixed(1)} KB)`;
     btnSubmitUpload.disabled = false;
@@ -3023,13 +3187,13 @@ document.addEventListener("DOMContentLoaded", () => {
     if (!state.selectedFile) return;
 
     btnSubmitUpload.disabled = true;
-    btnSubmitUpload.textContent = "Importing...";
+    btnSubmitUpload.textContent = "匯入中...";
 
     try {
       const buffer = await state.selectedFile.arrayBuffer();
       const text = decodeCsvBuffer(buffer);
       if (!text) {
-        throw new Error("Could not decode CSV file. Please use UTF-8 or GBK encoding.");
+        throw new Error("無法解碼 CSV 檔案，請改用 UTF-8 或 GBK 編碼儲存。");
       }
 
       const pairs = extractVocabPairs(text);
@@ -3037,27 +3201,30 @@ document.addEventListener("DOMContentLoaded", () => {
       const { inserted, updated, offlineQueued } = await upsertVocabPairs(pairs, modalFolderIds);
 
       const msg = offlineQueued
-        ? `Saved offline! Inserted: ${inserted}, Updated: ${updated}. Will sync automatically when back online.`
-        : `Successfully synced! Inserted: ${inserted}, Updated: ${updated}`;
+        ? `已暫存離線！新增 ${inserted} 筆、更新 ${updated} 筆，恢復連線後將自動同步。`
+        : `匯入並同步完成！新增 ${inserted} 筆、更新 ${updated} 筆`;
       showUploadFeedback(msg, true);
       setTimeout(() => {
         uploadModal.classList.add("hidden");
-        btnSubmitUpload.textContent = "Start Import";
+        syncModalBodyLock();
+        btnSubmitUpload.textContent = "開始匯入";
       }, 1400);
     } catch (err) {
-      showUploadFeedback(err.message || "Failed to import CSV file.", false);
+      showUploadFeedback(err.message || "匯入 CSV 失敗。", false);
       btnSubmitUpload.disabled = false;
-      btnSubmitUpload.textContent = "Start Import";
+      btnSubmitUpload.textContent = "開始匯入";
     }
   });
 
   // Load Sample Deck Button
   btnLoadSample.addEventListener("click", async () => {
+    closeMoreMenu();
     btnLoadSample.disabled = true;
-    btnLoadSample.textContent = "Loading...";
+    const labelSpan = btnLoadSample.querySelector("span");
+    if (labelSpan) labelSpan.textContent = "載入中...";
     try {
       const res = await fetch("./sample.csv");
-      if (!res.ok) throw new Error("Could not load sample.csv");
+      if (!res.ok) throw new Error("找不到 sample.csv");
       const text = await res.text();
       const pairs = extractVocabPairs(text);
       await upsertVocabPairs(pairs, []);
@@ -3066,7 +3233,7 @@ document.addEventListener("DOMContentLoaded", () => {
       alert("載入範例字庫失敗：" + (err.message || "未知錯誤"));
     } finally {
       btnLoadSample.disabled = false;
-      btnLoadSample.innerHTML = "<span>✨</span> Load Sample";
+      if (labelSpan) labelSpan.textContent = "載入範例字庫";
     }
   });
 
@@ -3074,10 +3241,19 @@ document.addEventListener("DOMContentLoaded", () => {
   btnToggleList.addEventListener("click", () => {
     wordListModal.classList.remove("hidden");
     searchInput.value = "";
+    setFolderDrawerOpen(false);
     renderFolderTree();
     renderWordList();
+    syncModalBodyLock();
   });
-  btnCloseList.addEventListener("click", () => wordListModal.classList.add("hidden"));
+  btnCloseList.addEventListener("click", () => {
+    wordListModal.classList.add("hidden");
+    syncModalBodyLock();
+  });
+
+  btnToggleFolderDrawer.addEventListener("click", () => {
+    setFolderDrawerOpen(!folderSidebar.classList.contains("open"));
+  });
 
   btnNewRootFolder.addEventListener("click", async () => {
     const name = prompt("輸入新資料夾名稱（例如：課本、多益單字書，或輸入 課本/Unit 1 建立多層）：");
@@ -3209,5 +3385,6 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   }
 
+  initTheme();
   init();
 });

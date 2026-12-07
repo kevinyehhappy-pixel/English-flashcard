@@ -1,31 +1,60 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="zh-Hant">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>AnkiVocab - Cloud-Synced Vocabulary Flashcards</title>
+  <title>AnkiVocab - 雲端同步英文單字卡</title>
+  <meta name="description" content="雲端同步、支援離線複習與多層資料夾分類的英文單字記憶卡片 PWA">
   <link rel="manifest" href="./manifest.json">
-  <meta name="theme-color" content="#0f172a">
+  <meta name="theme-color" id="metaThemeColor" content="#11151c">
+  <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="AnkiVocab">
   <link rel="icon" type="image/svg+xml" href="./icons/icon.svg">
   <link rel="apple-touch-icon" href="./icons/icon-192.png">
-  <link rel="stylesheet" href="style.css?v=4">
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem("ankivocab_theme");
+        var theme = saved === "light" || saved === "dark"
+          ? saved
+          : (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+        document.documentElement.dataset.theme = theme;
+        var meta = document.getElementById("metaThemeColor");
+        if (meta) meta.setAttribute("content", theme === "light" ? "#ffeee2" : "#11151c");
+      } catch (_) {
+        document.documentElement.dataset.theme = "dark";
+      }
+    })();
+  </script>
+  <link rel="stylesheet" href="style.css?v=5">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Noto+Sans+SC:wght@400;500;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
 </head>
 <body>
   <!-- Auth Screen (Shown when not signed in) -->
   <div id="authSection" class="auth-screen">
     <div class="auth-card">
-      <div class="auth-brand">
-        <div class="logo-icon">🎴</div>
-        <div>
-          <h1>AnkiVocab</h1>
-          <span class="subtitle">Cloud-Synced Flashcard Learning</span>
+      <div class="auth-header-row">
+        <div class="auth-brand">
+          <div class="logo-icon" aria-hidden="true">
+            <svg class="logo-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="4" y="4" width="13" height="17" rx="2.5"></rect>
+              <path d="M9 2h10a2 2 0 0 1 2 2v13"></path>
+              <path d="M8 10h5"></path>
+              <path d="M8 14h3"></path>
+            </svg>
+          </div>
+          <div>
+            <h1>AnkiVocab</h1>
+            <span class="subtitle">雲端同步單字複習卡片</span>
+          </div>
         </div>
+        <button id="btnThemeToggleAuth" class="btn-icon theme-toggle-btn" type="button" aria-label="切換淺色或深色模式" title="切換主題">
+          <svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></svg>
+        </button>
       </div>
 
       <div id="configWarning" class="auth-feedback error hidden">
@@ -33,17 +62,17 @@
       </div>
 
       <div class="auth-tabs">
-        <button id="tabSignIn" class="auth-tab-btn active" type="button">登入 (Sign In)</button>
-        <button id="tabSignUp" class="auth-tab-btn" type="button">註冊 (Sign Up)</button>
+        <button id="tabSignIn" class="auth-tab-btn active" type="button">登入</button>
+        <button id="tabSignUp" class="auth-tab-btn" type="button">註冊</button>
       </div>
 
       <form id="authForm" class="auth-form">
         <div class="form-group">
-          <label for="authUsername">使用者名稱 (Username)</label>
+          <label for="authUsername">使用者名稱</label>
           <input type="text" id="authUsername" class="form-input" placeholder="例如：kevin（英文、數字、_ 或 -）" minlength="2" maxlength="30" required autocomplete="username" autocapitalize="none" spellcheck="false">
         </div>
         <div class="form-group">
-          <label for="authPassword">密碼 (Password)</label>
+          <label for="authPassword">密碼</label>
           <input type="password" id="authPassword" class="form-input" placeholder="至少 6 個字元" minlength="6" required autocomplete="current-password">
         </div>
         <div id="authFeedback" class="auth-feedback hidden"></div>
@@ -59,99 +88,133 @@
     <!-- Navbar -->
     <header class="navbar">
       <div class="brand">
-        <div class="logo-icon">🎴</div>
+        <div class="logo-icon" aria-hidden="true">
+          <svg class="logo-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="4" y="4" width="13" height="17" rx="2.5"></rect>
+            <path d="M9 2h10a2 2 0 0 1 2 2v13"></path>
+            <path d="M8 10h5"></path>
+            <path d="M8 14h3"></path>
+          </svg>
+        </div>
         <div class="brand-text">
           <h1>AnkiVocab</h1>
           <div class="brand-meta">
-            <span class="subtitle" id="userNameDisplay">Cloud Sync</span>
-            <span class="sync-badge" id="syncStatusBadge" title="Cloud sync status">● Synced</span>
+            <span class="subtitle" id="userNameDisplay">雲端同步</span>
+            <span class="sync-badge" id="syncStatusBadge" title="雲端同步狀態">● 已同步</span>
           </div>
         </div>
       </div>
 
       <div class="header-actions">
-        <button id="btnOpenAddWord" class="btn btn-primary">
-          <span>➕</span> Add Word
+        <button id="btnThemeToggle" class="btn-icon theme-toggle-btn" type="button" aria-label="切換淺色或深色模式" title="切換主題">
+          <svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></svg>
         </button>
-        <button id="btnOpenUpload" class="btn btn-secondary">
-          <span>📥</span> Upload CSV
+        <button id="btnOpenAddWord" class="btn btn-primary" type="button">
+          <svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 5v14M5 12h14"></path>
+          </svg>
+          <span>新增單字</span>
         </button>
-        <button id="btnToggleList" class="btn btn-secondary">
-          <span>📋</span> Word List
+        <button id="btnOpenUpload" class="btn btn-secondary" type="button">
+          <svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+            <polyline points="17 8 12 3 7 8"></polyline>
+            <line x1="12" y1="3" x2="12" y2="15"></line>
+          </svg>
+          <span>匯入 CSV</span>
         </button>
-        <button id="btnLoadSample" class="btn btn-outline" title="Load sample dataset">
-          <span>✨</span> Load Sample
+        <button id="btnToggleList" class="btn btn-secondary" type="button">
+          <svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
+          </svg>
+          <span>單字管理</span>
         </button>
-        <button id="btnSignOut" class="btn btn-ghost btn-sm" title="Sign out">
-          登出
-        </button>
+        <div class="more-menu-wrap">
+          <button id="btnMoreMenu" class="btn-icon" type="button" aria-label="更多選項" aria-haspopup="true" aria-expanded="false" title="更多選項">
+            <svg class="icon-svg" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <circle cx="12" cy="5" r="2"></circle>
+              <circle cx="12" cy="12" r="2"></circle>
+              <circle cx="12" cy="19" r="2"></circle>
+            </svg>
+          </button>
+          <div id="moreMenuDropdown" class="dropdown-menu hidden" role="menu">
+            <button id="btnLoadSample" class="dropdown-item" type="button" role="menuitem">
+              <svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"></path>
+              </svg>
+              <span>載入範例字庫</span>
+            </button>
+            <button id="btnSignOut" class="dropdown-item danger" type="button" role="menuitem">
+              <svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
+                <polyline points="16 17 21 12 16 7"></polyline>
+                <line x1="21" y1="12" x2="9" y2="12"></line>
+              </svg>
+              <span>登出帳號</span>
+            </button>
+          </div>
+        </div>
       </div>
     </header>
 
     <!-- Exam Scope Bar -->
     <section class="exam-scope-bar" id="examScopeBar">
       <div class="exam-scope-info">
-        <span class="exam-scope-icon">🎯</span>
+        <svg class="icon-svg exam-scope-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="9"></circle>
+          <circle cx="12" cy="12" r="4"></circle>
+          <line x1="12" y1="2" x2="12" y2="5"></line>
+          <line x1="12" y1="19" x2="12" y2="22"></line>
+        </svg>
         <span class="exam-scope-prefix">考試範圍：</span>
         <strong class="exam-scope-label" id="examScopeLabel">全部單字</strong>
       </div>
       <div class="exam-scope-actions">
         <button id="btnResetExamScope" class="btn btn-sm btn-ghost hidden" type="button">重設為全部</button>
-        <button id="btnOpenFolderPicker" class="btn btn-sm btn-outline" type="button">📂 選擇考試資料夾</button>
+        <button id="btnOpenFolderPicker" class="btn btn-sm btn-outline" type="button">
+          <svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
+          </svg>
+          <span>選擇資料夾</span>
+        </button>
       </div>
     </section>
 
-    <!-- Stats Bar -->
-    <section class="stats-card">
-      <div class="stats-row">
-        <div class="stat-item total">
-          <span class="stat-num" id="statTotal">0</span>
-          <span class="stat-label">Total Cards</span>
-        </div>
-        <div class="stat-divider"></div>
-        <div class="stat-item l1">
-          <span class="stat-num" id="statL1">0</span>
-          <span class="stat-label">🔴 Level 1: Unfamiliar</span>
-        </div>
-        <div class="stat-divider"></div>
-        <div class="stat-item l2">
-          <span class="stat-num" id="statL2">0</span>
-          <span class="stat-label">🟡 Level 2: Familiar</span>
-        </div>
-        <div class="stat-divider"></div>
-        <div class="stat-item l3">
-          <span class="stat-num" id="statL3">0</span>
-          <span class="stat-label">🟢 Level 3: Mastered</span>
-        </div>
-        <div class="stat-divider"></div>
-        <div class="stat-item progress-col">
-          <div class="progress-info">
-            <span class="stat-label">Mastery Rate</span>
-            <span class="progress-pct" id="statPct">0%</span>
-          </div>
-          <div class="progress-track">
-            <div class="progress-bar" id="masteryProgressBar"></div>
-          </div>
-        </div>
+    <!-- Compact Single-Row Mastery Strip -->
+    <section class="mastery-strip" aria-label="學習熟練度進度">
+      <span class="mastery-summary" id="masterySummaryText">已掌握 0 / 0</span>
+      <div class="progress-track">
+        <div class="progress-bar" id="masteryProgressBar"></div>
       </div>
+      <span class="progress-pct" id="statPct">0%</span>
     </section>
 
     <!-- Deck Filter Tabs -->
     <section class="filter-bar">
       <div class="tabs">
-        <button class="tab-btn active" data-level="all">All Cards (<span id="tabCountAll">0</span>)</button>
-        <button class="tab-btn" data-level="1">🔴 Unfamiliar (<span id="tabCount1">0</span>)</button>
-        <button class="tab-btn" data-level="2">🟡 Familiar (<span id="tabCount2">0</span>)</button>
-        <button class="tab-btn" data-level="3">🟢 Mastered (<span id="tabCount3">0</span>)</button>
+        <button class="tab-btn active" data-level="all" type="button">全部 (<span id="tabCountAll">0</span>)</button>
+        <button class="tab-btn" data-level="1" type="button"><span class="dot dot-l1" aria-hidden="true"></span>不熟悉 (<span id="tabCount1">0</span>)</button>
+        <button class="tab-btn" data-level="2" type="button"><span class="dot dot-l2" aria-hidden="true"></span>已熟悉 (<span id="tabCount2">0</span>)</button>
+        <button class="tab-btn" data-level="3" type="button"><span class="dot dot-l3" aria-hidden="true"></span>已掌握 (<span id="tabCount3">0</span>)</button>
       </div>
       <div class="filter-controls">
-        <button id="btnSmartSort" class="btn btn-sm btn-sort active" title="Smart priority: Unfamiliar &amp; oldest first">
-          🧠 Smart
+        <button id="btnSmartSort" class="btn btn-sm btn-sort active" type="button" title="優先複習不熟悉與最久沒複習的單字">
+          <svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
+          </svg>
+          <span>智慧排序</span>
         </button>
-        <button id="btnShuffle" class="btn btn-sm btn-sort" title="Shuffle current deck">
-          🔀 Shuffle
+        <button id="btnShuffle" class="btn btn-sm btn-sort" type="button" title="隨機打亂目前單字順序">
+          <svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="16 3 21 3 21 8"></polyline>
+            <line x1="4" y1="20" x2="21" y2="3"></line>
+            <polyline points="21 16 21 21 16 21"></polyline>
+            <line x1="15" y1="15" x2="21" y2="21"></line>
+            <line x1="4" y1="4" x2="9" y2="9"></line>
+          </svg>
+          <span>隨機洗牌</span>
         </button>
-        <span class="deck-counter" id="cardCounter">Card 0 / 0</span>
+        <span class="deck-counter" id="cardCounter">第 0 / 0 張</span>
       </div>
     </section>
 
@@ -159,14 +222,19 @@
     <main class="flashcard-section">
       <!-- Empty State -->
       <div id="emptyState" class="empty-state hidden">
-        <div class="empty-icon">📭</div>
-        <h2 id="emptyTitle">No Cards Found in this Filter</h2>
-        <p id="emptyDesc">Upload a .csv file or switch tabs to review your words.</p>
+        <div class="empty-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="5" width="18" height="14" rx="2"></rect>
+            <path d="M3 10h18"></path>
+          </svg>
+        </div>
+        <h2 id="emptyTitle">這個分類目前沒有單字</h2>
+        <p id="emptyDesc">你可以新增單字、匯入 CSV 檔案，或載入內建範例字庫開始練習。</p>
         <div class="empty-actions">
           <button id="btnEmptyResetScope" class="btn btn-primary hidden" type="button">重設考試範圍為全部</button>
-          <button class="btn btn-primary" onclick="document.getElementById('btnOpenAddWord').click()">+ Add Word</button>
-          <button class="btn btn-secondary" onclick="document.getElementById('btnOpenUpload').click()">Upload CSV File</button>
-          <button class="btn btn-outline" onclick="document.getElementById('btnLoadSample').click()">Load Sample Deck</button>
+          <button class="btn btn-primary" type="button" onclick="document.getElementById('btnOpenAddWord').click()">+ 新增單字</button>
+          <button class="btn btn-secondary" type="button" onclick="document.getElementById('btnOpenUpload').click()">匯入 CSV</button>
+          <button class="btn btn-outline" type="button" onclick="document.getElementById('btnLoadSample').click()">載入範例字庫</button>
         </div>
       </div>
 
@@ -181,31 +249,46 @@
               <!-- Front of Card (English) -->
               <div class="card-face card-front">
                 <div class="card-top-meta">
-                  <span class="level-pill" id="cardLevelPillFront">Level 1</span>
-                  <button class="speaker-btn" id="btnAudioFront" title="Listen pronunciation">🔊</button>
+                  <span class="level-pill" id="cardLevelPillFront">不熟悉</span>
+                  <button class="speaker-btn" id="btnAudioFront" type="button" aria-label="聆聽英文發音" title="聆聽發音">
+                    <svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+                      <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+                      <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+                    </svg>
+                  </button>
                 </div>
                 <div class="card-center">
-                  <div class="vocab-word" id="frontEnglish">Loading...</div>
-                  <div class="vocab-hint">Tap or <kbd>Space</kbd> to flip &middot; Swipe &larr; Unfamiliar &middot; &uarr; Familiar &middot; &rarr; Mastered</div>
+                  <div class="vocab-word" id="frontEnglish">載入中...</div>
+                  <div class="vocab-hint">
+                    <span class="hint-desktop">點擊卡片或按 <kbd>Space</kbd> 翻面查看釋義</span>
+                    <span class="hint-mobile">輕點翻面 &middot; 左滑不熟悉 &middot; 上滑已熟悉 &middot; 右滑已掌握</span>
+                  </div>
                 </div>
                 <div class="card-footer-meta">
-                  <span>English Vocabulary</span>
+                  <span>英文單字</span>
                 </div>
               </div>
 
               <!-- Back of Card (Chinese) -->
               <div class="card-face card-back">
                 <div class="card-top-meta">
-                  <span class="level-pill" id="cardLevelPillBack">Level 1</span>
-                  <button class="speaker-btn" id="btnAudioBack" title="Listen pronunciation">🔊</button>
+                  <span class="level-pill" id="cardLevelPillBack">不熟悉</span>
+                  <button class="speaker-btn" id="btnAudioBack" type="button" aria-label="聆聽英文發音" title="聆聽發音">
+                    <svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+                      <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+                      <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+                    </svg>
+                  </button>
                 </div>
                 <div class="card-center">
                   <div class="back-english" id="backEnglish">Word</div>
                   <div class="divider"></div>
-                  <div class="vocab-chinese" id="backChinese">中文释义</div>
+                  <div class="vocab-chinese" id="backChinese">中文釋義</div>
                 </div>
                 <div class="card-footer-meta">
-                  <span id="reviewCountBadge">Reviewed 0 times</span>
+                  <span id="reviewCountBadge">已複習 0 次</span>
                 </div>
               </div>
             </div>
@@ -216,38 +299,38 @@
         <div class="action-dock">
           <!-- State: Before flip -->
           <div id="dockBeforeFlip" class="dock-actions">
-            <button id="btnPrevCard" class="btn btn-nav" title="Previous card">← Prev</button>
-            <button id="btnShowAnswer" class="btn btn-large btn-reveal">
-              <span>Show Answer</span> <kbd>Space</kbd>
+            <button id="btnPrevCard" class="btn btn-nav" type="button" title="上一張單字">&larr; 上一張</button>
+            <button id="btnShowAnswer" class="btn btn-large btn-reveal" type="button">
+              <span>顯示答案</span> <kbd class="kbd-desktop">Space</kbd>
             </button>
-            <button id="btnNextCard" class="btn btn-nav" title="Next card">Next →</button>
+            <button id="btnNextCard" class="btn btn-nav" type="button" title="下一張單字">下一張 &rarr;</button>
           </div>
 
           <!-- State: After flip (3 Levels of Buttons) -->
           <div id="dockAfterFlip" class="dock-ratings hidden">
-            <div class="rating-prompt">How well did you memorize this word?</div>
+            <div class="rating-prompt">你對這個單字的熟悉程度？</div>
             <div class="rating-buttons">
-              <button class="btn-rate rate-level-1" id="btnRate1" data-level="1">
+              <button class="btn-rate rate-level-1" id="btnRate1" data-level="1" type="button">
                 <span class="rate-badge">1</span>
                 <div class="rate-text">
-                  <strong>Unfamiliar (不熟悉)</strong>
-                  <small>Need more practice</small>
+                  <strong>不熟悉</strong>
+                  <small>繼續練習</small>
                 </div>
               </button>
 
-              <button class="btn-rate rate-level-2" id="btnRate2" data-level="2">
+              <button class="btn-rate rate-level-2" id="btnRate2" data-level="2" type="button">
                 <span class="rate-badge">2</span>
                 <div class="rate-text">
-                  <strong>Familiar (已熟悉)</strong>
-                  <small>Recalled with effort</small>
+                  <strong>已熟悉</strong>
+                  <small>想一下記得</small>
                 </div>
               </button>
 
-              <button class="btn-rate rate-level-3" id="btnRate3" data-level="3">
+              <button class="btn-rate rate-level-3" id="btnRate3" data-level="3" type="button">
                 <span class="rate-badge">3</span>
                 <div class="rate-text">
-                  <strong>Mastered (已掌握)</strong>
-                  <small>Instant recall</small>
+                  <strong>已掌握</strong>
+                  <small>立刻想起</small>
                 </div>
               </button>
             </div>
@@ -256,22 +339,37 @@
       </div>
     </main>
 
-    <!-- Word List View Modal / Section -->
-    <div id="wordListModal" class="modal-backdrop hidden">
+    <!-- Word List & Folder Manager Modal -->
+    <div id="wordListModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="wordListModalTitle">
       <div class="modal-box modal-wide modal-xl">
         <div class="modal-header">
-          <h2>Vocabulary Deck &amp; Folder Manager</h2>
-          <button class="close-btn" id="btnCloseList">&times;</button>
+          <h2 id="wordListModalTitle">單字管理與資料夾分類</h2>
+          <button class="close-btn" id="btnCloseList" type="button" aria-label="關閉視窗">&times;</button>
         </div>
         <div class="modal-body wordlist-layout">
+          <!-- Mobile Collapsible Drawer Trigger -->
+          <button id="btnToggleFolderDrawer" class="folder-drawer-toggle" type="button" aria-expanded="false">
+            <span class="drawer-toggle-left">
+              <svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
+              </svg>
+              <span>資料夾與考試範圍</span>
+              <span class="drawer-toggle-badge" id="drawerToggleLabel">全部單字</span>
+            </span>
+            <svg class="icon-svg drawer-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="6 9 12 15 18 9"></polyline>
+            </svg>
+          </button>
+
           <!-- Left Sidebar: Multi-level Folder Tree + Exam Checkboxes -->
-          <aside class="folder-sidebar">
+          <aside class="folder-sidebar" id="folderSidebar">
             <div class="folder-sidebar-header">
               <h3>資料夾與考試範圍</h3>
               <button id="btnNewRootFolder" class="btn btn-primary btn-xs" type="button">+ 新增資料夾</button>
             </div>
+            <p class="folder-help-note">勾選方塊＝納入考試｜點名稱＝篩選列表</p>
             <div class="folder-exam-controls">
-              <span id="folderExamSummary" class="folder-exam-summary">勾選即納入考試</span>
+              <span id="folderExamSummary" class="folder-exam-summary">考試範圍：全部單字</span>
               <div class="folder-exam-btns">
                 <button id="btnExamSelectAll" class="btn btn-ghost btn-xs" type="button">全選</button>
                 <button id="btnExamClearAll" class="btn btn-ghost btn-xs" type="button">清除</button>
@@ -281,14 +379,14 @@
               <div class="folder-row active" id="folderRowAll">
                 <span class="folder-row-spacer"></span>
                 <button type="button" class="folder-select-btn" id="btnBrowseAll">
-                  <span class="folder-name">📚 全部單字</span>
+                  <span class="folder-name">全部單字</span>
                   <span class="folder-count" id="folderCountAll">0</span>
                 </button>
               </div>
               <div class="folder-row" id="folderRowUncategorized">
-                <input type="checkbox" id="cbExamUncategorized" class="folder-exam-cb" title="納入考試範圍" checked>
+                <input type="checkbox" id="cbExamUncategorized" class="folder-exam-cb" aria-label="將未分類單字納入考試範圍" title="納入考試範圍" checked>
                 <button type="button" class="folder-select-btn" id="btnBrowseUncategorized">
-                  <span class="folder-name">📂 未分類</span>
+                  <span class="folder-name">未分類</span>
                   <span class="folder-count" id="folderCountUncategorized">0</span>
                 </button>
               </div>
@@ -301,16 +399,16 @@
           <!-- Right Main Pane: Active Folder Words & Batch Bar -->
           <div class="wordlist-main">
             <div class="wordlist-active-bar">
-              <strong id="activeFolderTitle">📚 全部單字</strong>
+              <strong id="activeFolderTitle">全部單字</strong>
             </div>
             <div class="table-search-bar">
-              <input type="text" id="searchInput" placeholder="Search English or Chinese..." class="input-search">
-              <span id="tableTotalCount" class="badge">0 cards</span>
-              <button id="btnAddFromList" class="btn btn-primary btn-sm" type="button">+ Add Word</button>
+              <input type="text" id="searchInput" placeholder="搜尋英文或中文..." aria-label="搜尋英文或中文" class="input-search">
+              <span id="tableTotalCount" class="badge">共 0 個</span>
+              <button id="btnAddFromList" class="btn btn-primary btn-sm" type="button">+ 新增單字</button>
             </div>
             <div id="batchActionBar" class="batch-bar hidden">
               <span id="batchSelectedCount">已選取 0 個</span>
-              <select id="batchTargetFolder" class="form-input form-select batch-select"></select>
+              <select id="batchTargetFolder" aria-label="選擇目標資料夾" class="form-input form-select batch-select"></select>
               <button id="btnBatchAddFolder" class="btn btn-primary btn-xs" type="button">加入資料夾</button>
               <button id="btnBatchRemoveFolder" class="btn btn-secondary btn-xs" type="button">移出資料夾</button>
               <button id="btnBatchClearSelect" class="btn btn-ghost btn-xs" type="button">取消</button>
@@ -319,13 +417,13 @@
               <table class="vocab-table">
                 <thead>
                   <tr>
-                    <th class="col-check"><input type="checkbox" id="selectAllWordsCb" title="全選目前列表"></th>
-                    <th>#</th>
-                    <th>English Vocabulary</th>
-                    <th>Chinese Translation</th>
-                    <th>Memory Level</th>
-                    <th>Reviews</th>
-                    <th>Action</th>
+                    <th class="col-check"><input type="checkbox" id="selectAllWordsCb" aria-label="全選目前列表單字" title="全選目前列表"></th>
+                    <th class="col-num">#</th>
+                    <th class="col-word">英文單字</th>
+                    <th class="col-chinese">中文釋義</th>
+                    <th class="col-level">熟練度</th>
+                    <th class="col-reviews">複習</th>
+                    <th class="col-actions">操作</th>
                   </tr>
                 </thead>
                 <tbody id="vocabTableBody">
@@ -339,95 +437,113 @@
     </div>
 
     <!-- Upload CSV Modal -->
-    <div id="uploadModal" class="modal-backdrop hidden">
+    <div id="uploadModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="uploadModalTitle">
       <div class="modal-box">
         <div class="modal-header">
-          <h2>Upload Vocabulary CSV</h2>
-          <button class="close-btn" id="btnCloseUpload">&times;</button>
+          <h2 id="uploadModalTitle">匯入單字 CSV</h2>
+          <button class="close-btn" id="btnCloseUpload" type="button" aria-label="關閉視窗">&times;</button>
         </div>
         <div class="modal-body">
           <div class="upload-dropzone" id="dropzone">
             <input type="file" id="fileInput" accept=".csv" class="file-input-hidden">
-            <div class="drop-icon">📁</div>
-            <p class="drop-text"><strong>Click to browse</strong> or drag and drop your .csv file here</p>
-            <span class="drop-hint">Required: <code>english_vocabs, chinese_translation</code> (Optional: <code>folder</code>)</span>
+            <div class="drop-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                <polyline points="17 8 12 3 7 8"></polyline>
+                <line x1="12" y1="3" x2="12" y2="15"></line>
+              </svg>
+            </div>
+            <p class="drop-text"><strong>點擊選擇檔案</strong> 或將 .csv 拖曳到此處</p>
+            <span class="drop-hint">必備欄位：<code>english_vocabs, chinese_translation</code> (可選填 <code>folder</code>)</span>
           </div>
 
           <div class="form-group">
-            <label>匯入至資料夾（可多選，留空則依 CSV 欄位或歸入未分類）</label>
+            <div class="form-label-row">
+              <label>匯入至資料夾（可多選，留空依 CSV 欄位或歸入未分類）</label>
+              <button type="button" id="btnQuickNewFolderInUpload" class="btn btn-outline btn-xs">+ 新資料夾</button>
+            </div>
             <div id="uploadTargetFolders" class="folder-checklist"></div>
           </div>
 
           <div class="csv-format-guide">
-            <h4>Expected CSV Structure (folder 欄可選填):</h4>
+            <h4>CSV 格式範例（folder 欄可選填）：</h4>
             <pre><code>english_vocabs,chinese_translation,folder
-ephemeral,短暂的；转瞬即逝的,課本/Unit 1
-ubiquitous,无处不在的,課本/Unit 1;多益單字書
-meticulous,一丝不苟的,</code></pre>
+ephemeral,短暫的；轉瞬即逝的,課本/Unit 1
+ubiquitous,無處不在的,課本/Unit 1;多益單字書
+meticulous,一絲不苟的,</code></pre>
           </div>
 
           <div id="uploadFeedback" class="upload-feedback hidden"></div>
         </div>
-        <div class="modal-footer">
-          <a href="./sample.csv" download="sample_vocabs.csv" class="btn btn-ghost">Download Sample .csv</a>
-          <button class="btn btn-secondary" id="btnCancelUpload">Cancel</button>
-          <button class="btn btn-primary" id="btnSubmitUpload" disabled>Start Import</button>
+        <div class="modal-footer upload-modal-footer">
+          <a href="./sample.csv" download="sample_vocabs.csv" class="btn btn-outline btn-sm">
+            <svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+              <polyline points="7 10 12 15 17 10"></polyline>
+              <line x1="12" y1="15" x2="12" y2="3"></line>
+            </svg>
+            <span>下載範例 CSV</span>
+          </a>
+          <div class="modal-footer-right">
+            <button class="btn btn-secondary" id="btnCancelUpload" type="button">取消</button>
+            <button class="btn btn-primary" id="btnSubmitUpload" type="button" disabled>開始匯入</button>
+          </div>
         </div>
       </div>
     </div>
 
     <!-- Add / Edit Word Modal -->
-    <div id="wordFormModal" class="modal-backdrop hidden">
+    <div id="wordFormModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="wordFormTitle">
       <div class="modal-box">
         <div class="modal-header">
-          <h2 id="wordFormTitle">Add New Word</h2>
-          <button class="close-btn" id="btnCloseWordForm" type="button">&times;</button>
+          <h2 id="wordFormTitle">新增單字</h2>
+          <button class="close-btn" id="btnCloseWordForm" type="button" aria-label="關閉視窗">&times;</button>
         </div>
         <form id="wordForm">
           <div class="modal-body">
             <input type="hidden" id="editCardId" value="">
             <div class="form-group">
-              <label for="inputWordEnglish">English Vocabulary</label>
-              <input type="text" id="inputWordEnglish" class="form-input" placeholder="e.g. serendipity" required>
+              <label for="inputWordEnglish">英文單字</label>
+              <input type="text" id="inputWordEnglish" class="form-input" placeholder="例如：serendipity" required>
             </div>
             <div class="form-group">
-              <label for="inputWordChinese">Chinese Translation</label>
-              <input type="text" id="inputWordChinese" class="form-input" placeholder="e.g. 意外發現美好事物的機緣" required>
+              <label for="inputWordChinese">中文釋義</label>
+              <input type="text" id="inputWordChinese" class="form-input" placeholder="例如：意外發現美好事物的機緣" required>
             </div>
             <div class="form-group">
-              <label for="inputWordLevel">Memory Level</label>
+              <label for="inputWordLevel">熟練度</label>
               <select id="inputWordLevel" class="form-input form-select">
-                <option value="1">🔴 Level 1: Unfamiliar (不熟悉)</option>
-                <option value="2">🟡 Level 2: Familiar (已熟悉)</option>
-                <option value="3">🟢 Level 3: Mastered (已掌握)</option>
+                <option value="1">等級 1：不熟悉</option>
+                <option value="2">等級 2：已熟悉</option>
+                <option value="3">等級 3：已掌握</option>
               </select>
             </div>
             <div class="form-group">
               <div class="form-label-row">
                 <label>所屬資料夾（可多選）</label>
-                <button type="button" id="btnQuickNewFolderInForm" class="btn btn-ghost btn-xs">+ 新資料夾</button>
+                <button type="button" id="btnQuickNewFolderInForm" class="btn btn-outline btn-xs">+ 新資料夾</button>
               </div>
               <div id="wordFormFolders" class="folder-checklist"></div>
             </div>
             <div id="wordFormFeedback" class="upload-feedback hidden"></div>
           </div>
           <div class="modal-footer">
-            <button type="button" class="btn btn-secondary" id="btnCancelWordForm">Cancel</button>
-            <button type="submit" class="btn btn-primary" id="btnSubmitWordForm">Save Word</button>
+            <button type="button" class="btn btn-secondary" id="btnCancelWordForm">取消</button>
+            <button type="submit" class="btn btn-primary" id="btnSubmitWordForm">儲存單字</button>
           </div>
         </form>
       </div>
     </div>
 
-    <!-- Keyboard Shortcuts Guide -->
+    <!-- Keyboard Shortcuts Guide (Desktop only) -->
     <footer class="app-footer">
-      <span>Keyboard Shortcuts: <kbd>Space</kbd> Flip / Reveal &bull; <kbd>1</kbd> Unfamiliar &bull; <kbd>2</kbd> Familiar &bull; <kbd>3</kbd> Mastered &bull; <kbd>→</kbd> Next &bull; <kbd>←</kbd> Prev</span>
+      <span>快捷鍵：<kbd>Space</kbd> 翻面 &bull; <kbd>1</kbd> 不熟悉 &bull; <kbd>2</kbd> 已熟悉 &bull; <kbd>3</kbd> 已掌握 &bull; <kbd>&rarr;</kbd> 下一張 &bull; <kbd>&larr;</kbd> 上一張</span>
     </footer>
   </div>
 
   <!-- Supabase JS SDK (v2) -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="config.js?v=4"></script>
-  <script src="app.js?v=4"></script>
+  <script src="config.js?v=5"></script>
+  <script src="app.js?v=5"></script>
 </body>
 </html>

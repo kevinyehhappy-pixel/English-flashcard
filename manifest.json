@@ -1,13 +1,13 @@
 {
-  "name": "AnkiVocab - Cloud-Synced Flashcards",
+  "name": "AnkiVocab - 雲端同步英文單字卡",
   "short_name": "AnkiVocab",
-  "description": "Cloud-synced English vocabulary flashcards with Tinder swipe rating, smart priority review, and offline support.",
+  "description": "支援雲端同步、離線複習、多層資料夾分類與滑動評分的英文單字記憶卡片",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#0f172a",
-  "theme_color": "#0f172a",
+  "background_color": "#11151c",
+  "theme_color": "#11151c",
   "icons": [
     {
       "src": "./icons/icon-192.png",
