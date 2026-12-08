@@ -6,7 +6,7 @@
   <title>AnkiVocab - 雲端同步英文單字卡</title>
   <meta name="description" content="雲端同步、支援離線複習與多層資料夾分類的英文單字記憶卡片 PWA">
   <link rel="manifest" href="./manifest.json">
-  <meta name="theme-color" id="metaThemeColor" content="#11151c">
+  <meta name="theme-color" id="metaThemeColor" content="#22223b">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -22,13 +22,13 @@
           : (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
         document.documentElement.dataset.theme = theme;
         var meta = document.getElementById("metaThemeColor");
-        if (meta) meta.setAttribute("content", theme === "light" ? "#ffeee2" : "#11151c");
+        if (meta) meta.setAttribute("content", theme === "light" ? "#ffeee2" : "#22223b");
       } catch (_) {
         document.documentElement.dataset.theme = "dark";
       }
     })();
   </script>
-  <link rel="stylesheet" href="style.css?v=5">
+  <link rel="stylesheet" href="style.css?v=6">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
@@ -121,7 +121,7 @@
             <polyline points="17 8 12 3 7 8"></polyline>
             <line x1="12" y1="3" x2="12" y2="15"></line>
           </svg>
-          <span>匯入 CSV</span>
+          <span>匯入單字</span>
         </button>
         <button id="btnToggleList" class="btn btn-secondary" type="button">
           <svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -233,7 +233,7 @@
         <div class="empty-actions">
           <button id="btnEmptyResetScope" class="btn btn-primary hidden" type="button">重設考試範圍為全部</button>
           <button class="btn btn-primary" type="button" onclick="document.getElementById('btnOpenAddWord').click()">+ 新增單字</button>
-          <button class="btn btn-secondary" type="button" onclick="document.getElementById('btnOpenUpload').click()">匯入 CSV</button>
+          <button class="btn btn-secondary" type="button" onclick="document.getElementById('btnOpenUpload').click()">匯入單字 / 拍照</button>
           <button class="btn btn-outline" type="button" onclick="document.getElementById('btnLoadSample').click()">載入範例字庫</button>
         </div>
       </div>
@@ -436,57 +436,164 @@
       </div>
     </div>
 
-    <!-- Upload CSV Modal -->
+    <!-- Import Words Modal (Image AI Scan + CSV) -->
     <div id="uploadModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="uploadModalTitle">
-      <div class="modal-box">
+      <div class="modal-box modal-import">
         <div class="modal-header">
-          <h2 id="uploadModalTitle">匯入單字 CSV</h2>
+          <h2 id="uploadModalTitle">匯入單字</h2>
           <button class="close-btn" id="btnCloseUpload" type="button" aria-label="關閉視窗">&times;</button>
         </div>
-        <div class="modal-body">
-          <div class="upload-dropzone" id="dropzone">
-            <input type="file" id="fileInput" accept=".csv" class="file-input-hidden">
-            <div class="drop-icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-                <polyline points="17 8 12 3 7 8"></polyline>
-                <line x1="12" y1="3" x2="12" y2="15"></line>
-              </svg>
+
+        <div class="import-mode-tabs" role="tablist">
+          <button id="tabImportImage" class="import-tab-btn active" type="button" role="tab" aria-selected="true">
+            <svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
+              <circle cx="12" cy="13" r="4"></circle>
+            </svg>
+            <span>拍照／圖片辨識</span>
+          </button>
+          <button id="tabImportCsv" class="import-tab-btn" type="button" role="tab" aria-selected="false">
+            <svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+              <polyline points="14 2 14 8 20 8"></polyline>
+            </svg>
+            <span>CSV 檔案</span>
+          </button>
+        </div>
+
+        <!-- Tab 1: Image AI Scan -->
+        <div id="panelImportImage" class="import-panel">
+          <!-- Step 1: Select Images -->
+          <div id="imageSelectStep" class="import-step">
+            <div class="modal-body">
+              <input type="file" id="cameraInput" accept="image/*" capture="environment" class="file-input-hidden">
+              <input type="file" id="imageFileInput" accept="image/*" multiple class="file-input-hidden">
+
+              <div class="image-pick-actions">
+                <button type="button" id="btnTakePhoto" class="btn btn-primary">
+                  <svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
+                    <circle cx="12" cy="13" r="4"></circle>
+                  </svg>
+                  <span>直接拍照</span>
+                </button>
+                <button type="button" id="btnPickImages" class="btn btn-secondary">
+                  <svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
+                    <circle cx="8.5" cy="8.5" r="1.5"></circle>
+                    <polyline points="21 15 16 10 5 21"></polyline>
+                  </svg>
+                  <span>選擇圖片（最多 5 張）</span>
+                </button>
+              </div>
+
+              <div class="upload-dropzone image-dropzone" id="imageDropzone">
+                <p class="drop-text"><strong>拖曳課本／單字書照片到此處</strong>，或直接按 <kbd class="kbd-desktop">Ctrl+V</kbd> 貼上截圖</p>
+                <span class="drop-hint">自動過濾音標、頁碼與例句，支援雙欄排版與手寫重點</span>
+              </div>
+
+              <div id="imagePreviewGrid" class="image-preview-grid hidden"></div>
+
+              <label class="scan-option-label">
+                <input type="checkbox" id="cbAutoTranslate" checked>
+                <span>若照片上只有英文單字沒有中文，自動補上繁體中文釋義</span>
+              </label>
+
+              <div id="imageScanProgress" class="scan-progress-box hidden">
+                <span id="imageScanProgressText">準備辨識中...</span>
+                <div class="progress-track">
+                  <div class="progress-bar" id="imageScanProgressBar"></div>
+                </div>
+              </div>
+
+              <div id="imageScanFeedback" class="upload-feedback hidden"></div>
             </div>
-            <p class="drop-text"><strong>點擊選擇檔案</strong> 或將 .csv 拖曳到此處</p>
-            <span class="drop-hint">必備欄位：<code>english_vocabs, chinese_translation</code> (可選填 <code>folder</code>)</span>
+            <div class="modal-footer upload-modal-footer">
+              <button type="button" id="btnClearImages" class="btn btn-ghost btn-sm hidden">清除圖片</button>
+              <div class="modal-footer-right">
+                <button class="btn btn-secondary" id="btnCancelImageSelect" type="button">取消</button>
+                <button class="btn btn-primary" id="btnStartImageScan" type="button" disabled>開始辨識</button>
+              </div>
+            </div>
           </div>
 
-          <div class="form-group">
-            <div class="form-label-row">
-              <label>匯入至資料夾（可多選，留空依 CSV 欄位或歸入未分類）</label>
-              <button type="button" id="btnQuickNewFolderInUpload" class="btn btn-outline btn-xs">+ 新資料夾</button>
-            </div>
-            <div id="uploadTargetFolders" class="folder-checklist"></div>
-          </div>
+          <!-- Step 2: Proofread & Import -->
+          <div id="imageReviewStep" class="import-step hidden">
+            <div class="modal-body">
+              <div class="scan-review-header">
+                <span id="scanResultSummary" class="scan-summary-text">辨識出 0 個單字</span>
+                <div class="scan-review-actions">
+                  <button type="button" id="btnToggleSelectAllScan" class="btn btn-ghost btn-xs">全選 / 取消</button>
+                  <button type="button" id="btnRescanImages" class="btn btn-outline btn-xs">&larr; 重新選圖</button>
+                </div>
+              </div>
 
-          <div class="csv-format-guide">
-            <h4>CSV 格式範例（folder 欄可選填）：</h4>
-            <pre><code>english_vocabs,chinese_translation,folder
+              <div id="scanResultList" class="scan-result-list"></div>
+
+              <div class="form-group">
+                <div class="form-label-row">
+                  <label>匯入至資料夾（可多選）</label>
+                  <button type="button" id="btnQuickNewFolderInScan" class="btn btn-outline btn-xs">+ 新資料夾</button>
+                </div>
+                <div id="scanTargetFolders" class="folder-checklist"></div>
+              </div>
+
+              <div id="scanImportFeedback" class="upload-feedback hidden"></div>
+            </div>
+            <div class="modal-footer">
+              <button class="btn btn-secondary" id="btnCancelScanImport" type="button">取消</button>
+              <button class="btn btn-primary" id="btnConfirmScanImport" type="button">確認匯入</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tab 2: CSV File -->
+        <div id="panelImportCsv" class="import-panel hidden">
+          <div class="modal-body">
+            <div class="upload-dropzone" id="dropzone">
+              <input type="file" id="fileInput" accept=".csv" class="file-input-hidden">
+              <div class="drop-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                  <polyline points="17 8 12 3 7 8"></polyline>
+                  <line x1="12" y1="3" x2="12" y2="15"></line>
+                </svg>
+              </div>
+              <p class="drop-text"><strong>點擊選擇檔案</strong> 或將 .csv 拖曳到此處</p>
+              <span class="drop-hint">必備欄位：<code>english_vocabs, chinese_translation</code> (可選填 <code>folder</code>)</span>
+            </div>
+
+            <div class="form-group">
+              <div class="form-label-row">
+                <label>匯入至資料夾（可多選，留空依 CSV 欄位或歸入未分類）</label>
+                <button type="button" id="btnQuickNewFolderInUpload" class="btn btn-outline btn-xs">+ 新資料夾</button>
+              </div>
+              <div id="uploadTargetFolders" class="folder-checklist"></div>
+            </div>
+
+            <div class="csv-format-guide">
+              <h4>CSV 格式範例（folder 欄可選填）：</h4>
+              <pre><code>english_vocabs,chinese_translation,folder
 ephemeral,短暫的；轉瞬即逝的,課本/Unit 1
 ubiquitous,無處不在的,課本/Unit 1;多益單字書
 meticulous,一絲不苟的,</code></pre>
-          </div>
+            </div>
 
-          <div id="uploadFeedback" class="upload-feedback hidden"></div>
-        </div>
-        <div class="modal-footer upload-modal-footer">
-          <a href="./sample.csv" download="sample_vocabs.csv" class="btn btn-outline btn-sm">
-            <svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-              <polyline points="7 10 12 15 17 10"></polyline>
-              <line x1="12" y1="15" x2="12" y2="3"></line>
-            </svg>
-            <span>下載範例 CSV</span>
-          </a>
-          <div class="modal-footer-right">
-            <button class="btn btn-secondary" id="btnCancelUpload" type="button">取消</button>
-            <button class="btn btn-primary" id="btnSubmitUpload" type="button" disabled>開始匯入</button>
+            <div id="uploadFeedback" class="upload-feedback hidden"></div>
+          </div>
+          <div class="modal-footer upload-modal-footer">
+            <a href="./sample.csv" download="sample_vocabs.csv" class="btn btn-outline btn-sm">
+              <svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                <polyline points="7 10 12 15 17 10"></polyline>
+                <line x1="12" y1="15" x2="12" y2="3"></line>
+              </svg>
+              <span>下載範例 CSV</span>
+            </a>
+            <div class="modal-footer-right">
+              <button class="btn btn-secondary" id="btnCancelUpload" type="button">取消</button>
+              <button class="btn btn-primary" id="btnSubmitUpload" type="button" disabled>開始匯入</button>
+            </div>
           </div>
         </div>
       </div>
@@ -543,7 +650,7 @@ meticulous,一絲不苟的,</code></pre>
 
   <!-- Supabase JS SDK (v2) -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="config.js?v=5"></script>
-  <script src="app.js?v=5"></script>
+  <script src="config.js?v=6"></script>
+  <script src="app.js?v=6"></script>
 </body>
 </html>

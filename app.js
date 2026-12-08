@@ -61,6 +61,10 @@ document.addEventListener("DOMContentLoaded", () => {
     isFlipped: false,
     stats: { total: 0, level1: 0, level2: 0, level3: 0, mastered_percentage: 0 },
     selectedFile: null,
+    importTab: "image", // "image" | "csv"
+    selectedImages: [],
+    scanResults: [],
+    isScanningImages: false,
     realtimeChannel: null,
     syncTimer: null,
     syncState: "synced", // "synced" | "syncing" | "error"
@@ -143,11 +147,40 @@ document.addEventListener("DOMContentLoaded", () => {
   const tabCount2 = document.getElementById("tabCount2");
   const tabCount3 = document.getElementById("tabCount3");
 
-  // Upload CSV Modal
+  // Import Modal (Image AI Scan + CSV)
   const uploadModal = document.getElementById("uploadModal");
   const btnOpenUpload = document.getElementById("btnOpenUpload");
   const btnCloseUpload = document.getElementById("btnCloseUpload");
   const btnCancelUpload = document.getElementById("btnCancelUpload");
+  const tabImportImage = document.getElementById("tabImportImage");
+  const tabImportCsv = document.getElementById("tabImportCsv");
+  const panelImportImage = document.getElementById("panelImportImage");
+  const panelImportCsv = document.getElementById("panelImportCsv");
+  const imageSelectStep = document.getElementById("imageSelectStep");
+  const imageReviewStep = document.getElementById("imageReviewStep");
+  const cameraInput = document.getElementById("cameraInput");
+  const imageFileInput = document.getElementById("imageFileInput");
+  const btnTakePhoto = document.getElementById("btnTakePhoto");
+  const btnPickImages = document.getElementById("btnPickImages");
+  const imageDropzone = document.getElementById("imageDropzone");
+  const imagePreviewGrid = document.getElementById("imagePreviewGrid");
+  const cbAutoTranslate = document.getElementById("cbAutoTranslate");
+  const imageScanProgress = document.getElementById("imageScanProgress");
+  const imageScanProgressText = document.getElementById("imageScanProgressText");
+  const imageScanProgressBar = document.getElementById("imageScanProgressBar");
+  const imageScanFeedback = document.getElementById("imageScanFeedback");
+  const btnClearImages = document.getElementById("btnClearImages");
+  const btnCancelImageSelect = document.getElementById("btnCancelImageSelect");
+  const btnStartImageScan = document.getElementById("btnStartImageScan");
+  const scanResultSummary = document.getElementById("scanResultSummary");
+  const btnToggleSelectAllScan = document.getElementById("btnToggleSelectAllScan");
+  const btnRescanImages = document.getElementById("btnRescanImages");
+  const scanResultList = document.getElementById("scanResultList");
+  const btnQuickNewFolderInScan = document.getElementById("btnQuickNewFolderInScan");
+  const scanTargetFolders = document.getElementById("scanTargetFolders");
+  const scanImportFeedback = document.getElementById("scanImportFeedback");
+  const btnCancelScanImport = document.getElementById("btnCancelScanImport");
+  const btnConfirmScanImport = document.getElementById("btnConfirmScanImport");
   const dropzone = document.getElementById("dropzone");
   const fileInput = document.getElementById("fileInput");
   const btnQuickNewFolderInUpload = document.getElementById("btnQuickNewFolderInUpload");
@@ -367,7 +400,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const resolved = theme === "light" ? "light" : "dark";
     document.documentElement.dataset.theme = resolved;
     if (metaThemeColor) {
-      metaThemeColor.setAttribute("content", resolved === "light" ? "#ffeee2" : "#11151c");
+      metaThemeColor.setAttribute("content", resolved === "light" ? "#ffeee2" : "#22223b");
     }
     const nextTitle = resolved === "light" ? "切換為深色模式" : "切換為淺色模式";
     const iconHtml = resolved === "light" ? MOON_SVG : SUN_SVG;
@@ -3025,8 +3058,10 @@ document.addEventListener("DOMContentLoaded", () => {
         return;
       }
       if (!uploadModal.classList.contains("hidden")) {
-        uploadModal.classList.add("hidden");
-        syncModalBodyLock();
+        if (!state.isScanningImages) {
+          uploadModal.classList.add("hidden");
+          syncModalBodyLock();
+        }
         return;
       }
       if (!wordListModal.classList.contains("hidden")) {
@@ -3092,8 +3127,412 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   });
 
-  // Upload Modal Controls
-  btnOpenUpload.addEventListener("click", () => {
+  // --- Import Modal & Gemini Vision Image Scan ---
+  const MAX_SCAN_IMAGES = 5;
+
+  function setImportTab(tab) {
+    state.importTab = tab === "csv" ? "csv" : "image";
+    const isImage = state.importTab === "image";
+    tabImportImage.classList.toggle("active", isImage);
+    tabImportImage.setAttribute("aria-selected", String(isImage));
+    tabImportCsv.classList.toggle("active", !isImage);
+    tabImportCsv.setAttribute("aria-selected", String(!isImage));
+    panelImportImage.classList.toggle("hidden", !isImage);
+    panelImportCsv.classList.toggle("hidden", isImage);
+  }
+
+  function showImageScanFeedback(msg, isSuccess = false) {
+    imageScanFeedback.textContent = msg;
+    imageScanFeedback.className = `upload-feedback ${isSuccess ? "success" : "error"}`;
+    imageScanFeedback.classList.remove("hidden");
+  }
+
+  function showScanImportFeedback(msg, isSuccess = false) {
+    scanImportFeedback.textContent = msg;
+    scanImportFeedback.className = `upload-feedback ${isSuccess ? "success" : "error"}`;
+    scanImportFeedback.classList.remove("hidden");
+  }
+
+  function setImageScanStep(step) {
+    const isReview = step === "review";
+    imageSelectStep.classList.toggle("hidden", isReview);
+    imageReviewStep.classList.toggle("hidden", !isReview);
+  }
+
+  function compressImageFile(file, maxEdge = 1600, quality = 0.82) {
+    return new Promise((resolve, reject) => {
+      if (!file || !file.type.startsWith("image/")) {
+        reject(new Error("僅支援圖片格式（JPG、PNG、WEBP 等）。"));
+        return;
+      }
+
+      const objectUrl = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        try {
+          let { width, height } = img;
+          if (width > maxEdge || height > maxEdge) {
+            if (width >= height) {
+              height = Math.round((height * maxEdge) / width);
+              width = maxEdge;
+            } else {
+              width = Math.round((width * maxEdge) / height);
+              height = maxEdge;
+            }
+          }
+
+          const canvas = document.createElement("canvas");
+          canvas.width = Math.max(1, width);
+          canvas.height = Math.max(1, height);
+          const ctx = canvas.getContext("2d");
+          // Fill white background so transparent PNG screenshots convert cleanly to JPEG
+          ctx.fillStyle = "#ffffff";
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+          const dataUrl = canvas.toDataURL("image/jpeg", quality);
+          const base64 = dataUrl.split(",")[1] || "";
+          URL.revokeObjectURL(objectUrl);
+
+          resolve({
+            id: `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+            name: file.name || "screenshot.jpg",
+            base64,
+            mimeType: "image/jpeg",
+            previewUrl: dataUrl,
+            sizeKb: Math.round((base64.length * 3) / 4 / 1024)
+          });
+        } catch (err) {
+          URL.revokeObjectURL(objectUrl);
+          reject(err);
+        }
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(objectUrl);
+        reject(new Error(`無法讀取圖片：${file.name || "圖片"}`));
+      };
+      img.src = objectUrl;
+    });
+  }
+
+  function renderSelectedImages() {
+    imagePreviewGrid.innerHTML = "";
+    const count = state.selectedImages.length;
+
+    if (count === 0) {
+      imagePreviewGrid.classList.add("hidden");
+      btnClearImages.classList.add("hidden");
+      btnStartImageScan.disabled = true;
+      btnStartImageScan.textContent = "開始辨識";
+      return;
+    }
+
+    imagePreviewGrid.classList.remove("hidden");
+    btnClearImages.classList.remove("hidden");
+    btnStartImageScan.disabled = state.isScanningImages;
+    btnStartImageScan.textContent = `開始辨識（共 ${count} 張）`;
+
+    for (const item of state.selectedImages) {
+      const card = document.createElement("div");
+      card.className = "image-thumb-card";
+
+      const img = document.createElement("img");
+      img.src = item.previewUrl;
+      img.alt = item.name;
+
+      const rmBtn = document.createElement("button");
+      rmBtn.type = "button";
+      rmBtn.className = "image-thumb-remove";
+      rmBtn.setAttribute("aria-label", `移除 ${item.name}`);
+      rmBtn.textContent = "×";
+      rmBtn.addEventListener("click", () => {
+        if (state.isScanningImages) return;
+        state.selectedImages = state.selectedImages.filter((x) => x.id !== item.id);
+        renderSelectedImages();
+      });
+
+      card.appendChild(img);
+      card.appendChild(rmBtn);
+      imagePreviewGrid.appendChild(card);
+    }
+  }
+
+  async function addImageFiles(fileList) {
+    if (state.isScanningImages) return;
+    const files = Array.from(fileList || []).filter((f) => f.type && f.type.startsWith("image/"));
+    if (files.length === 0) {
+      showImageScanFeedback("請選擇有效的圖片檔案（JPG、PNG、WEBP 等）。", false);
+      return;
+    }
+
+    imageScanFeedback.classList.add("hidden");
+    const remaining = MAX_SCAN_IMAGES - state.selectedImages.length;
+    if (remaining <= 0) {
+      showImageScanFeedback(`單次最多只能選擇 ${MAX_SCAN_IMAGES} 張圖片。`, false);
+      return;
+    }
+
+    const toProcess = files.slice(0, remaining);
+    if (files.length > remaining) {
+      showImageScanFeedback(`超過上限，已保留前 ${remaining} 張圖片（單次最多 ${MAX_SCAN_IMAGES} 張）。`, false);
+    }
+
+    for (const file of toProcess) {
+      try {
+        const compressed = await compressImageFile(file);
+        state.selectedImages.push(compressed);
+      } catch (err) {
+        showImageScanFeedback(err.message || "圖片處理失敗。", false);
+      }
+    }
+    renderSelectedImages();
+  }
+
+  function updateScanReviewSummary() {
+    const validChecked = state.scanResults.filter(
+      (r) => r.checked && r.english.trim() && r.chinese.trim()
+    ).length;
+    scanResultSummary.textContent = `共辨識 ${state.scanResults.length} 筆（已勾選 ${validChecked} 筆）`;
+    btnConfirmScanImport.disabled = validChecked === 0;
+    btnConfirmScanImport.textContent = `確認匯入（已選 ${validChecked} 個）`;
+  }
+
+  function renderScanResults() {
+    scanResultList.innerHTML = "";
+    const existingSet = new Set(state.allCards.map((c) => c.english.toLowerCase()));
+
+    for (const item of state.scanResults) {
+      item.existsInDeck = existingSet.has(item.english.trim().toLowerCase());
+
+      const row = document.createElement("div");
+      row.className = "scan-result-row";
+
+      const cb = document.createElement("input");
+      cb.type = "checkbox";
+      cb.className = "scan-row-cb";
+      cb.checked = item.checked;
+      cb.setAttribute("aria-label", `勾選匯入 ${item.english}`);
+      cb.addEventListener("change", () => {
+        item.checked = cb.checked;
+        updateScanReviewSummary();
+      });
+
+      const inputsWrap = document.createElement("div");
+      inputsWrap.className = "scan-row-inputs";
+
+      const engInput = document.createElement("input");
+      engInput.type = "text";
+      engInput.className = "form-input scan-input";
+      engInput.value = item.english;
+      engInput.placeholder = "英文單字";
+      engInput.setAttribute("aria-label", "英文單字");
+
+      const chnInput = document.createElement("input");
+      chnInput.type = "text";
+      chnInput.className = "form-input scan-input";
+      chnInput.value = item.chinese;
+      chnInput.placeholder = "繁體中文釋義";
+      chnInput.setAttribute("aria-label", "中文釋義");
+
+      const existsBadge = document.createElement("span");
+      existsBadge.className = `scan-exists-badge${item.existsInDeck ? "" : " hidden"}`;
+      existsBadge.title = "字庫中已有此單字，匯入時只更新中文釋義並保留複習進度";
+      existsBadge.textContent = "已存在";
+
+      engInput.addEventListener("input", () => {
+        item.english = engInput.value;
+        item.existsInDeck = existingSet.has(item.english.trim().toLowerCase());
+        existsBadge.classList.toggle("hidden", !item.existsInDeck);
+        updateScanReviewSummary();
+      });
+
+      chnInput.addEventListener("input", () => {
+        item.chinese = chnInput.value;
+        updateScanReviewSummary();
+      });
+
+      inputsWrap.appendChild(engInput);
+      inputsWrap.appendChild(chnInput);
+
+      const delBtn = document.createElement("button");
+      delBtn.type = "button";
+      delBtn.className = "scan-row-del";
+      delBtn.title = "移除此筆";
+      delBtn.setAttribute("aria-label", `移除 ${item.english}`);
+      delBtn.innerHTML = TRASH_SVG;
+      delBtn.addEventListener("click", () => {
+        state.scanResults = state.scanResults.filter((x) => x.id !== item.id);
+        renderScanResults();
+      });
+
+      row.appendChild(cb);
+      row.appendChild(inputsWrap);
+      row.appendChild(existsBadge);
+      row.appendChild(delBtn);
+      scanResultList.appendChild(row);
+    }
+
+    updateScanReviewSummary();
+  }
+
+  async function extractEdgeFunctionErrorMessage(error) {
+    if (!error) return "影像辨識失敗，請稍後再試。";
+    try {
+      if (error.context && typeof error.context.json === "function") {
+        const body = await error.context.json();
+        if (body && body.error) return String(body.error);
+      }
+    } catch (_) {}
+    const msg = String(error.message || "");
+    if (msg.toLowerCase().includes("failed to send a request") || msg.toLowerCase().includes("fetch")) {
+      return "無法連線到 Supabase Edge Function（extract-vocab），請確認已完成部署並開啟網路。";
+    }
+    return msg || "影像辨識失敗，請確認 Edge Function 與 GEMINI_API_KEY 設定。";
+  }
+
+  async function handleStartImageScan() {
+    if (state.isScanningImages || state.selectedImages.length === 0) return;
+
+    if (!navigator.onLine) {
+      showImageScanFeedback("影像辨識需要網路連線，請恢復網路後再試。", false);
+      return;
+    }
+    if (!supabaseClient || !state.user) {
+      showImageScanFeedback("請先登入帳號再使用影像辨識功能。", false);
+      return;
+    }
+
+    state.isScanningImages = true;
+    btnStartImageScan.disabled = true;
+    btnTakePhoto.disabled = true;
+    btnPickImages.disabled = true;
+    btnClearImages.disabled = true;
+    imageScanFeedback.classList.add("hidden");
+    imageScanProgress.classList.remove("hidden");
+
+    const mergedMap = new Map();
+    const total = state.selectedImages.length;
+
+    try {
+      for (let i = 0; i < total; i++) {
+        const img = state.selectedImages[i];
+        imageScanProgressText.textContent = `AI 正在辨識第 ${i + 1} / ${total} 張...`;
+        imageScanProgressBar.style.width = `${Math.round(((i + 0.35) / total) * 100)}%`;
+
+        const { data, error } = await supabaseClient.functions.invoke("extract-vocab", {
+          body: {
+            imageBase64: img.base64,
+            mimeType: img.mimeType,
+            autoTranslate: cbAutoTranslate.checked
+          }
+        });
+
+        if (error) {
+          throw new Error(await extractEdgeFunctionErrorMessage(error));
+        }
+        if (data && data.error) {
+          throw new Error(String(data.error));
+        }
+
+        const items = Array.isArray(data && data.items) ? data.items : [];
+        for (const raw of items) {
+          const eng = typeof raw.english === "string" ? raw.english.trim() : "";
+          const chn = typeof raw.chinese === "string" ? raw.chinese.trim() : "";
+          if (eng && chn) {
+            const key = eng.toLowerCase();
+            if (!mergedMap.has(key)) {
+              mergedMap.set(key, {
+                id: `${Date.now()}_${mergedMap.size}`,
+                english: eng,
+                chinese: chn,
+                checked: true,
+                existsInDeck: false
+              });
+            }
+          }
+        }
+        imageScanProgressBar.style.width = `${Math.round(((i + 1) / total) * 100)}%`;
+      }
+
+      const results = Array.from(mergedMap.values());
+      if (results.length === 0) {
+        showImageScanFeedback(
+          "這幾張圖片中沒有辨識到單字，請確認照片清晰度，或勾選「自動補上繁體中文釋義」後重試。",
+          false
+        );
+        return;
+      }
+
+      state.scanResults = results;
+      scanImportFeedback.classList.add("hidden");
+      const preselected = new Set();
+      if (typeof state.activeBrowseFolder === "number") {
+        preselected.add(state.activeBrowseFolder);
+      }
+      renderFolderChecklist(scanTargetFolders, preselected);
+      renderScanResults();
+      setImageScanStep("review");
+    } catch (err) {
+      showImageScanFeedback(err.message || "影像辨識發生錯誤。", false);
+    } finally {
+      state.isScanningImages = false;
+      btnStartImageScan.disabled = state.selectedImages.length === 0;
+      btnTakePhoto.disabled = false;
+      btnPickImages.disabled = false;
+      btnClearImages.disabled = false;
+      imageScanProgress.classList.add("hidden");
+      imageScanProgressBar.style.width = "0%";
+    }
+  }
+
+  async function handleConfirmScanImport() {
+    const pairs = state.scanResults
+      .filter((r) => r.checked && r.english.trim() && r.chinese.trim())
+      .map((r) => ({
+        english: r.english.trim(),
+        chinese: r.chinese.trim(),
+        folderPaths: []
+      }));
+
+    if (pairs.length === 0) {
+      showScanImportFeedback("請至少勾選一筆有效的單字再匯入。", false);
+      return;
+    }
+
+    btnConfirmScanImport.disabled = true;
+    btnConfirmScanImport.textContent = "匯入中...";
+
+    try {
+      const folderIds = getCheckedFolderIds(scanTargetFolders);
+      const { inserted, updated, offlineQueued } = await upsertVocabPairs(pairs, folderIds);
+
+      const msg = offlineQueued
+        ? `已暫存離線！新增 ${inserted} 筆、更新 ${updated} 筆，恢復連線後將自動同步。`
+        : `匯入並同步完成！新增 ${inserted} 筆、更新 ${updated} 筆`;
+      showScanImportFeedback(msg, true);
+      setTimeout(() => {
+        uploadModal.classList.add("hidden");
+        syncModalBodyLock();
+      }, 1200);
+    } catch (err) {
+      showScanImportFeedback(err.message || "匯入失敗，請稍後再試。", false);
+      updateScanReviewSummary();
+    }
+  }
+
+  function resetUploadModal() {
+    setImportTab("image");
+    setImageScanStep("select");
+    state.selectedImages = [];
+    state.scanResults = [];
+    state.isScanningImages = false;
+    cameraInput.value = "";
+    imageFileInput.value = "";
+    imageScanFeedback.classList.add("hidden");
+    imageScanProgress.classList.add("hidden");
+    scanImportFeedback.classList.add("hidden");
+    renderSelectedImages();
+
     uploadFeedback.classList.add("hidden");
     uploadFeedback.textContent = "";
     btnSubmitUpload.disabled = true;
@@ -3102,9 +3541,115 @@ document.addEventListener("DOMContentLoaded", () => {
     state.selectedFile = null;
     dropzone.querySelector(".drop-text").innerHTML =
       "<strong>點擊選擇檔案</strong> 或將 .csv 拖曳到此處";
-    renderFolderChecklist(uploadTargetFolders, new Set());
+    const preselected = new Set();
+    if (typeof state.activeBrowseFolder === "number") {
+      preselected.add(state.activeBrowseFolder);
+    }
+    renderFolderChecklist(uploadTargetFolders, preselected);
+  }
+
+  // Upload & Image Scan Modal Listeners
+  tabImportImage.addEventListener("click", () => {
+    if (!state.isScanningImages) setImportTab("image");
+  });
+  tabImportCsv.addEventListener("click", () => {
+    if (!state.isScanningImages) setImportTab("csv");
+  });
+
+  btnOpenUpload.addEventListener("click", () => {
+    resetUploadModal();
     uploadModal.classList.remove("hidden");
     syncModalBodyLock();
+  });
+
+  btnTakePhoto.addEventListener("click", () => cameraInput.click());
+  btnPickImages.addEventListener("click", () => imageFileInput.click());
+
+  cameraInput.addEventListener("change", (e) => {
+    if (e.target.files && e.target.files.length > 0) {
+      addImageFiles(e.target.files);
+      cameraInput.value = "";
+    }
+  });
+
+  imageFileInput.addEventListener("change", (e) => {
+    if (e.target.files && e.target.files.length > 0) {
+      addImageFiles(e.target.files);
+      imageFileInput.value = "";
+    }
+  });
+
+  imageDropzone.addEventListener("click", () => imageFileInput.click());
+  imageDropzone.addEventListener("dragover", (e) => {
+    e.preventDefault();
+    imageDropzone.classList.add("dragover");
+  });
+  imageDropzone.addEventListener("dragleave", () => imageDropzone.classList.remove("dragover"));
+  imageDropzone.addEventListener("drop", (e) => {
+    e.preventDefault();
+    imageDropzone.classList.remove("dragover");
+    if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+      addImageFiles(e.dataTransfer.files);
+    }
+  });
+
+  window.addEventListener("paste", (e) => {
+    if (
+      uploadModal.classList.contains("hidden") ||
+      state.importTab !== "image" ||
+      imageSelectStep.classList.contains("hidden")
+    ) {
+      return;
+    }
+    const items = e.clipboardData && e.clipboardData.items ? Array.from(e.clipboardData.items) : [];
+    const pastedFiles = items
+      .filter((item) => item.kind === "file" && item.type.startsWith("image/"))
+      .map((item) => item.getAsFile())
+      .filter(Boolean);
+    if (pastedFiles.length > 0) {
+      e.preventDefault();
+      addImageFiles(pastedFiles);
+    }
+  });
+
+  btnClearImages.addEventListener("click", () => {
+    if (state.isScanningImages) return;
+    state.selectedImages = [];
+    imageScanFeedback.classList.add("hidden");
+    renderSelectedImages();
+  });
+
+  btnStartImageScan.addEventListener("click", handleStartImageScan);
+  btnRescanImages.addEventListener("click", () => setImageScanStep("select"));
+
+  btnToggleSelectAllScan.addEventListener("click", () => {
+    const allChecked = state.scanResults.length > 0 && state.scanResults.every((r) => r.checked);
+    for (const item of state.scanResults) {
+      item.checked = !allChecked;
+    }
+    renderScanResults();
+  });
+
+  btnConfirmScanImport.addEventListener("click", handleConfirmScanImport);
+
+  btnQuickNewFolderInScan.addEventListener("click", async () => {
+    const name = prompt("輸入新資料夾名稱（可輸入如 課本/Unit 1 建立多層）：");
+    if (!name || !name.trim()) return;
+    try {
+      const checkedBefore = new Set(getCheckedFolderIds(scanTargetFolders));
+      const segments = name
+        .split(/[\/\\]+/)
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const newId = await ensureFolderPath(segments);
+      if (newId !== null) checkedBefore.add(newId);
+      renderFolderChecklist(scanTargetFolders, checkedBefore);
+      if (!wordListModal.classList.contains("hidden")) {
+        renderFolderTree();
+      }
+    } catch (err) {
+      alert("建立資料夾失敗：" + err.message);
+    }
   });
 
   btnQuickNewFolderInUpload.addEventListener("click", async () => {
@@ -3127,18 +3672,21 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   });
 
-  btnCloseUpload.addEventListener("click", () => {
+  const closeUploadModal = () => {
+    if (state.isScanningImages) return;
     uploadModal.classList.add("hidden");
     syncModalBodyLock();
-  });
-  btnCancelUpload.addEventListener("click", () => {
-    uploadModal.classList.add("hidden");
-    syncModalBodyLock();
-  });
+  };
+
+  btnCloseUpload.addEventListener("click", closeUploadModal);
+  btnCancelUpload.addEventListener("click", closeUploadModal);
+  btnCancelImageSelect.addEventListener("click", closeUploadModal);
+  btnCancelScanImport.addEventListener("click", closeUploadModal);
 
   [wordListModal, uploadModal, wordFormModal].forEach((modal) => {
     modal.addEventListener("click", (e) => {
       if (e.target === modal) {
+        if (modal === uploadModal && state.isScanningImages) return;
         modal.classList.add("hidden");
         syncModalBodyLock();
       }

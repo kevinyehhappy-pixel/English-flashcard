@@ -1,60 +1,52 @@
-# AnkiVocab - Cloud-Synced & Offline-First Vocabulary Flashcard App
+# AnkiVocab - 雲端同步英文單字複習卡片 PWA
 
-An Anki-inspired vocabulary learning PWA hosted on **GitHub Pages** and backed by **Supabase** for automatic phone ↔ computer synchronization and offline studying.
+託管於 **GitHub Pages**、搭配 **Supabase**（雲端 PostgreSQL + Realtime 同步 + Edge Function）與 **Gemini Vision AI** 影像辨識的跨裝置英文單字複習卡片應用。
 
 ---
 
-## 🚀 Setup & Deployment Guide
+## 🚀 部署與設定指南
 
-### Step 1: Configure Supabase (Cloud Database & Auth)
+### Step 1：設定 Supabase 資料庫與帳號驗證
 
-1. Go to [Supabase](https://supabase.com) and create a free project.
-2. Open **SQL Editor → New Query**:
-   - **New setup**: run [`supabase_setup.sql`](supabase_setup.sql) (creates `cards`, `folders`, `card_folders`, RLS policies, grants, and Realtime).
-   - **Existing setup upgrading to folders**: run [`supabase_folders_migration.sql`](supabase_folders_migration.sql).
-3. Go to **Project Settings → API** and copy:
-   - **Project URL**
-   - **anon / publishable public key**
-4. Open [`config.js`](config.js) and fill in your values:
-   ```js
-   window.ANKI_CONFIG = {
-     SUPABASE_URL: "https://your-project-id.supabase.co",
-     SUPABASE_ANON_KEY: "your-publishable-or-anon-key"
-   };
+1. 前往 [Supabase](https://supabase.com) 建立免費專案。
+2. 開啟 **SQL Editor → New Query**：
+   - **全新建立**：執行 [`supabase_setup.sql`](supabase_setup.sql)（建立 `cards`、`folders`、`card_folders`、RLS 權限與 Realtime）。
+   - **已建立過 `cards` 表**：執行 [`supabase_folders_migration.sql`](supabase_folders_migration.sql) 補上資料夾功能。
+3. 前往 **Project Settings → API** 複製 **Project URL** 與 **Publishable / anon public key**，填入 [`config.js`](config.js)。
+4. **使用者名稱登入設定（必要）**：前往 **Authentication → Providers → Email**，確認 **Enable Email provider = ON**，並將 **Confirm email** 設為 **OFF**。
+
+### Step 2：部署影像辨識 Edge Function（拍照匯入課本單字）
+
+免裝 CLI，直接透過 Supabase 網頁後台 2 分鐘即可完成：
+
+1. 到 [Google AI Studio](https://aistudio.google.com/apikey) 免費取得一組 **Gemini API Key**。
+2. 進入 Supabase 專案左側 **Edge Functions** → **Secrets（或 Manage secrets）**：
+   - 新增一筆 Secret：Name 填 **`GEMINI_API_KEY`**，Value 貼入你的 Gemini API Key 後儲存。
+3. 點擊 **Edge Functions → Deploy a new function → Via Editor**：
+   - Function name 必須填 **`extract-vocab`**。
+   - 將本專案 [`supabase/functions/extract-vocab/index.ts`](supabase/functions/extract-vocab/index.ts) 的完整程式碼貼入編輯器。
+   - 若編輯器右側有 **Verify JWT** 開關，請保持開啟或依預設（程式內已自行驗證使用者登入狀態），按下 **Deploy** 即可！
+
+### Step 3：發布至 GitHub Pages
+
+1. 推送程式碼到 GitHub（`main` 或 `master` 分支）：
+   ```bash
+   git add .
+   git commit -m "Update dark theme and add Gemini Vision image import"
+   git push
    ```
-5. **Required for Username Login**: Go to Supabase **Authentication → Providers → Email** — keep **Enable Email provider = ON**, and turn **OFF** **Confirm email**, so username-only sign-ups log in immediately without an email inbox.
-
-### Step 2: Publish on GitHub Pages
-
-1. Create a new public repository on GitHub and push this folder to your branch (`main` or `master`).
-2. In your GitHub repository, go to **Settings → Pages**:
-   - **Source**: `Deploy from a branch`
-   - **Branch**: `main` (or `master`) / `/ (root)` → click **Save**.
-3. In Supabase **Authentication → URL Configuration**, add your GitHub Pages URL (`https://<your-username>.github.io/<your-repo>/`) to **Site URL** and **Redirect URLs**.
-4. Open your GitHub Pages URL on both your computer and phone, sign in with the same username & password, and install it to your mobile home screen as a PWA.
+2. 在 GitHub Repository 的 **Settings → Pages** 選擇 **Deploy from a branch** → 你的分支 → `/ (root)` 儲存。
+3. 在 Supabase **Authentication → URL Configuration** 將 GitHub Pages 網址加入 **Site URL** 與 **Redirect URLs**。
 
 ---
 
-## 🌟 Key Features
+## 🌟 主要功能
 
-- **Multi-Level Folders & Exam Scope Selection**:
-  - Create nested folders inside **Word List** (e.g., `課本 / Unit 1`, `多益單字書`).
-  - Words can belong to multiple folders simultaneously while sharing one mastery level.
-  - Check any combination of folders (with automatic tri-state parent/child checkboxes) or `📂 未分類` to customize your **🎯 考試範圍** and live statistics.
-  - Deleting a folder safely preserves all words (orphaned words return to `📂 未分類`).
-- **Tinder-Style Swipe Rating (Anytime on Front or Back)**:
-  - **Swipe Left (←)**: 🔴 Level 1 — Unfamiliar (不熟悉)
-  - **Swipe Up (↑)**: 🟡 Level 2 — Familiar (已熟悉)
-  - **Swipe Right (→)**: 🟢 Level 3 — Mastered (已掌握)
-  - **Tap Card / Space**: 3D flip between English and Chinese.
-- **Smart Priority Ordering & Shuffle**:
-  - **🧠 Smart**: Prioritizes Unfamiliar → Familiar → Mastered, oldest/never-reviewed first, and fewest reviews first.
-  - **🔀 Shuffle**: Randomizes the current deck on demand.
-- **Batch Organization & Single-Word Add/Edit**:
-  - Click **➕ Add Word** to add individual cards with folder tags, or use checkboxes inside **Word List** to batch-assign/remove folders.
-- **Client-Side CSV Import (with Optional `folder` Column)**:
-  - Supports `english_vocabs,chinese_translation` and an optional `folder` column (e.g. `課本/Unit 1;多益單字書` automatically creates nested folders and links cards).
-  - Supports UTF-8 / GBK encoding and preserves existing mastery progress on duplicate words.
-- **Offline-First & PWA Support**:
-  - Installable to iOS/Android home screens (`manifest.json` + `sw.js`).
-  - Caches cards, folders, and links in `localStorage` and queues offline edits/ratings/imports for automatic cloud sync upon reconnection.
+- **拍照／圖片 AI 辨識匯入**：
+  - 手機可直接拍照或一次多選最多 5 張課本／單字書照片；電腦支援拖曳與 `Ctrl+V` 貼上截圖。
+  - 自動壓縮後透過 Supabase Edge Function 呼叫 Gemini Vision（`gemini-4-hydrogen`）提取英文單字與繁體中文釋義（自動過濾音標、頁碼、例句），可選擇無中文時自動補翻，並提供可編輯校對表與資料夾分類匯入。
+- **Light / Dark 雙主題**：
+  - 支援暖紙感 Light Mode 與莫蘭迪深靛藍 Dark Mode（跟隨系統或右上角一鍵切換）。
+- **多層資料夾分類與自訂考試範圍**：
+  - 單字可同時屬於多個資料夾且共用熟練度，支援三態勾選樹與批次整理。
+- **Tinder 式手勢滑動評分 + 智慧優先排序 + PWA 離線複習**。

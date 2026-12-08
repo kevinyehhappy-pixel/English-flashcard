@@ -1,4 +1,4 @@
-const CACHE_NAME = "ankivocab-shell-v5";
+const CACHE_NAME = "ankivocab-shell-v6";
 const APP_SHELL_URLS = [
   "./",
   "./index.html",
